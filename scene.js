@@ -84,7 +84,7 @@ function face(i, x) {
 }
 
 function build(id) {
-  if (board) { scene.remove(board); board.traverse(m => { if (m.userData.own) { [].concat(m.material).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); m.geometry.dispose(); } }); }
+  endFx(); if (board) { scene.remove(board); board.traverse(m => { if (m.userData.own) { [].concat(m.material).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); m.geometry.dispose(); } }); }
   const L = LOOK[id], X = MAPS[id].tiles; mapId = id; board = new THREE.Group(); tiles = []; marks = []; tokens = []; train = []; clouds = []; blocks = {}; gods = Array.from({ length: 7 }, () => ({})); // 0–5 跟著玩家的神明，6 在路上等人的
   scene.background = new THREE.Color(L.sea); scene.fog = new THREE.Fog(L.sea, 26, 60);
   const own = (m, shadow) => { m.userData.own = true; if (shadow) m.castShadow = true; board.add(m); return m; };
@@ -145,10 +145,11 @@ function sync(S, ME) {
     if (walk && (end + S.steps + 28) % 28 === p.pos) for (let k = 1; k <= n; k++) t.path.push({ to: (end + Math.sign(S.steps) * k + 28) % 28, d: .19, h: .32 });
     else t.path.push({ to: p.pos, d: .55, h: 1.4 }); // 進看守所或畫面跟不上：直接飛過去
     if (roll) t.wait = .95 - roll.t;
+    if (fx) t.wait = Math.max(t.wait, HIT + .3 - fx.t); // 先看完卡片特效再走
   });
   marks.forEach((m, i) => {
     const o = S.own[i], key = o ? `${o.by}/${o.lv}/${o.pawn}` : '';
-    if (key === m.key) return;
+    if (key === m.key || (fx && fx.k === 1 && fx.at === i && !fx.hit)) return;
     m.key = key; m.g.clear(); m.rim.visible = !!o; tiles[i].material[2].color.set(o && o.pawn ? '#8d9596' : '#ffffff');
     if (!o) return;
     m.rim.material.color.set(PLAYER[o.by]);
@@ -186,6 +187,48 @@ const railAt = s => { // 圓角方形軌道上的位置
   const c = Math.cos(k * Math.PI / 2), n = Math.sin(k * Math.PI / 2); return [x * c - z * n, x * n + z * c, -(d + k * Math.PI / 2) + Math.PI / 2];
 };
 
+// ── 用卡片的特效 ──：路障從天而降、怪獸踩房子、金幣飛向每個人，其他是光柱和彩屑；特效只加在畫面上，播完就清掉
+const FX_COLOR = ['#ff8a1f', '#49b85a', '#3f86ff', '#ffc933', '#ff3b4e', '#a66bff', '#25d0b8', '#ffb35c'], HIT = 1.3, FX_LEN = 2.8;
+let fx = null;
+function endFx() { if (!fx) return; scene.remove(fx.g); fx.g.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); if (fx.k === 0 && blocks[fx.at]) blocks[fx.at].position.y = TOP; fx = null; }
+function monster(g) {
+  const part = (geo, color, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: .7 })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); };
+  const ball = r => new THREE.SphereGeometry(r, 16, 12), cone = (r, h) => new THREE.ConeGeometry(r, h, 10);
+  part(ball(.5), '#49b85a', 0, .72, 0, 1, 1.1, .9); part(ball(.34), '#d9f0b5', 0, .62, .22, 1, 1.1, .7);
+  for (const s of [-1, 1]) { part(ball(.2), '#2f8f3e', s * .27, .16, .08, 1, .8, 1.4); part(ball(.14), '#49b85a', s * .5, .75, .12); part(cone(.1, .34), '#ffcb3d', s * .24, 1.36, 0); part(ball(.13), '#ffffff', s * .18, 1.02, .38); part(ball(.06), '#0d2f33', s * .18, 1.02, .5); }
+  part(new THREE.BoxGeometry(.32, .07, .06), '#0d2f33', 0, .8, .46);
+}
+function startFx(f) {
+  if (!ready || still || !state) return;
+  endFx(); const g = new THREE.Group(), c = FX_COLOR[f.k], all = f.k === 3, p = all ? V(0, 0, .85) : spot(f.t), n = all ? V(0, 0, 0) : inward(f.t), glow = o => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+  if (f.k === 1) { p.x += n.x * .59; p.z += n.z * .59; }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 40), glow(.9)); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, TOP + .04, p.z); g.add(ring);
+  const beam = f.k === 2 || f.k > 3 ? new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 5, 24, 1, true), glow(.4)) : null; if (beam) { beam.position.set(p.x, TOP + 2.5, p.z); g.add(beam); }
+  const goals = all ? state.ps.map((q, i) => q.out ? null : spot(tokens[i] ? tokens[i].at : q.pos)).filter(Boolean) : [];
+  const bits = Array.from({ length: all ? goals.length * 10 : 34 }, (_, k) => {
+    const coin = all || f.k === 2, a = Math.random() * 6.28, v = 1 + Math.random() * 1.6;
+    const o = new THREE.Mesh(coin ? new THREE.CylinderGeometry(.13, .13, .04, 14) : new THREE.BoxGeometry(.13, .13, .13), new THREE.MeshStandardMaterial({ color: coin ? '#ffc933' : f.k === 1 ? ['#c9583c', '#f3e3c3', '#8a5a3a'][k % 3] : k % 3 ? c : '#ffffff', emissive: coin ? '#7a5200' : '#000000', roughness: .4 }));
+    o.visible = false; g.add(o); return { o, v: V(Math.cos(a) * v, 3 + Math.random() * 2.6, Math.sin(a) * v), lag: all ? Math.floor(k / goals.length) * .06 : 0, to: all ? goals[k % goals.length] : null, s: 4 + Math.random() * 8 };
+  });
+  let beast = null; if (f.k === 1) { beast = new THREE.Group(); monster(beast); g.add(beast); }
+  scene.add(g); fx = { k: f.k, at: f.t, t: 0, g, p, ring, beam, bits, beast, hit: false };
+}
+function stepFx(dt) {
+  fx.t += dt; const u = fx.t - HIT, drop = fx.t < HIT ? (1 - (fx.t / HIT) ** 2) * 7 : 0;
+  if (u >= 0 && !fx.hit) { fx.hit = true; sync(state, me); } // 怪獸踩到的瞬間房子才不見
+  fx.ring.visible = u > 0; fx.ring.scale.setScalar(.3 + Math.max(0, u) * 1.9); fx.ring.material.opacity = Math.max(0, .9 - u * 1.1);
+  if (fx.beam) { fx.beam.material.opacity = .42 * Math.min(1, fx.t / .5) * Math.max(0, Math.min(1, (FX_LEN - fx.t) / .7)); fx.beam.scale.set(1 + Math.sin(fx.t * 12) * .06, 1, 1 + Math.sin(fx.t * 12) * .06); }
+  if (fx.k === 0 && blocks[fx.at]) blocks[fx.at].position.y = TOP + drop + (u > 0 ? Math.abs(Math.sin(u * 9)) * .5 * Math.exp(-u * 5) : 0);
+  if (fx.beast) { const hop = u > 0 && u < .5 ? Math.sin(u / .5 * Math.PI) * .8 : 0, up = u > .8 ? (u - .8) ** 2 * 16 : 0, sq = u > 0 && u < .8 ? 1 - .25 * Math.exp(-(u % .5) * 9) : 1; fx.beast.position.set(fx.p.x, TOP + drop + hop + up, fx.p.z); fx.beast.scale.set(1.15 * (2 - sq), 1.15 * sq, 1.15 * (2 - sq)); }
+  for (const b of fx.bits) {
+    const t = u - b.lag; b.o.visible = t > 0 && t < 1.35; if (!b.o.visible) continue;
+    if (b.to) { const f = Math.min(1, t / .75); b.o.position.set(fx.p.x + (b.to.x - fx.p.x) * f, TOP + .1 + Math.sin(f * Math.PI) * 2.4, fx.p.z + (b.to.z - fx.p.z) * f); b.o.visible = f < 1; }
+    else b.o.position.set(fx.p.x + b.v.x * t, Math.max(TOP + .05, TOP + .2 + b.v.y * t - 5.2 * t * t), fx.p.z + b.v.z * t);
+    b.o.rotation.set(t * b.s, t * b.s * .7, 0);
+  }
+  if (fx.t > FX_LEN) endFx();
+}
+
 const tmp = V(0, 0, 0), qa = new THREE.Quaternion(), clock = new THREE.Clock();
 let time = 0;
 function slot(i) { // 同一格多人時排開；站在外側，不擋房子
@@ -210,6 +253,7 @@ function frame() {
     });
     if (f >= 1) { dice.forEach((d, k) => d.quaternion.copy(roll.q[k])); roll = null; }
   }
+  if (fx) stepFx(dt);
   let focus = null;
   if (state) {
     tokens.forEach((t, i) => {
@@ -250,11 +294,11 @@ ctl.addEventListener('start', () => { if (state) held = true; });
 new ResizeObserver(resize).observe(canvas);
 
 Object.assign(View, {
-  sync,
+  sync, fx: startFx,
   camera(m) { mode = m; held = false; },
   landmarks: () => MAPS[MAP].tiles.filter(x => x.mark && !M[x.mark]).map(x => x.mark), // 測試用：缺模型的景點
   screen(i) { const p = spot(i).setY(TOP).project(cam), r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }, // 測試用
-  busy: () => !!roll || tokens.some(t => t.path.length),
+  busy: () => !!roll || !!fx || tokens.some(t => t.path.length),
 });
 const names = Object.values(MAPS).flatMap(m => m.tiles.map(t => t.name)).join('') + '0123456789,';
 Promise.all([new GLTFLoader().loadAsync('models/board.glb'), Promise.race([document.fonts.load('40px Huninn', names), new Promise(r => setTimeout(r, 4000))]).catch(() => {})])

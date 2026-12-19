@@ -1,5 +1,5 @@
 // 3D 場景（scene.js）會把自己的功能掛進來；它載不到時遊戲照樣能用按鈕玩
-const View = { sync() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, ready() {}, fail() {} };
+const View = { sync() {}, fx() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, ready() {}, fail() {} };
 const TEST = new URLSearchParams(location.search).has('test'); // 電腦測試版：全部由電腦玩、可加速，棋盤用 flat.js
 const PLAYER = ['#3d4150', '#b8702f', '#1f62d6', '#e3a012', '#12907f', '#7f45d6'];
 {
@@ -44,7 +44,7 @@ let timer, speed = 1; // 測試版：1 倍、5 倍、0＝不等待
 function schedule() {
   clearTimeout(timer);
   if (S.phase !== 'play' || NET.role === 'client' || away()) return;
-  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900));
+  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900) + (speed && freshFx() ? 2800 / speed : 0));
   else if (NET.conns.size) timer = setTimeout(() => { say(`${actor().name} 太久沒動作，這一步由電腦代走。`); tick(true); changed(); }, IDLE);
 }
 const away = () => tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完
@@ -177,7 +177,7 @@ async function netJoin(code, left = 2) {
   peer.on('error', e => { if (NET.peer === peer) netReset(e.type === 'peer-unavailable' ? `找不到房間 ${code}，請確認代碼` : '連線失敗：' + e.type); });
 }
 addEventListener('pagehide', () => { if (NET.role === 'client' && NET.conn.open) NET.conn.send({ k: 'bye' }); if (NET.role === 'host') NET.conns.forEach((_, c) => c.open && c.send({ k: 'bye' })); });
-addEventListener('beforeunload', e => { if (S.phase === 'play' && NET.role !== 'client' && !TEST) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (S.phase === 'play' && !TEST) e.preventDefault(); });
 // 每 5 秒打招呼；75 秒沒消息才當斷線（背景分頁的計時器可能被放慢到一分鐘一次）
 setInterval(() => {
   const now = Date.now();
@@ -204,7 +204,7 @@ pick('map', Object.entries(MAPS).map(([k, m]) => [k, m.name]), 'map');
 pick('limit', [[10, '10 輪'], [20, '20 輪'], [0, '剩一人']], 'limit');
 L.count = +load('count', 4) || 4; L.limit = +load('limit', 20); L.map = useMap(load('map', 'tw')) ? MAP : 'tw';
 $('name').value = load('name', ''); $('name').oninput = () => { save('name', cleanName($('name').value)); if (NET.role === 'host') changed(); };
-$('host').onclick = () => netHost(false); $('host-tv').onclick = () => netHost(true); $('leave').onclick = () => netReset('');
+$('host').onclick = () => netHost(false); $('host-tv').onclick = () => netHost(true); $('leave').onclick = () => ask(NET.role === 'host' ? '要關閉房間嗎？' : '要離開房間嗎？', NET.role === 'host' ? '已經加入的人都會斷線，要重新掃碼。' : '要再加入得重新掃碼或輸入代碼。', NET.role === 'host' ? '關閉房間' : '離開', () => netReset(''));
 $('join').onsubmit = e => { e.preventDefault(); const v = $('room-in').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length === 4) netJoin(v); else error('房間代碼是 4 個英數字'); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(link()); $('copy').textContent = '已複製'; } catch (e) { prompt('複製這個連結', link()); } setTimeout(() => { $('copy').textContent = '複製邀請連結'; }, 2000); };
 $('go-btn').onclick = start;
@@ -259,6 +259,33 @@ function status() {
 // ── 地產、銀行、地契、紀錄面板 ──
 let sheet = null, sheetHtml = '', bankOp = 'save', bankAmt = null;
 const sheetEl = $('sheet');
+// 離開前先問一次；預設停在「繼續」，誤按 Enter 或點旁邊都不會離開
+const askEl = $('ask'); let onYes = null;
+function ask(title, text, yes, fn) { onYes = fn; $('ask-t').textContent = title; $('ask-p').textContent = text; $('ask-yes').textContent = yes; if (!askEl.open) askEl.showModal(); $('ask-no').focus(); }
+askEl.onclick = e => { const go = e.target.id === 'ask-yes'; if (!go && e.target !== askEl && e.target.id !== 'ask-no') return; askEl.close(); if (go) onYes(); };
+// 用卡片的特效：中間亮出卡片，棋盤上的動作交給 scene.js
+const FX = [ // 名稱、顏色、圖案、說明、音效
+  ['路障卡', '#e06a00', '<path d="M8 24h48v14H8z" fill="#fff"/><path d="M12 38 22 24h9L21 38zM31 38l10-14h9L40 38z"/><path d="M16 38v14M48 38v14" stroke="#fff" stroke-width="5"/>', f => `擋在${TILES[f.t].name}`, [[220, .75, .12], [110, .85, .25]]],
+  ['怪獸卡', '#2f8f3e', '<path d="M14 26 10 8l13 9h18L54 8l-4 18v16q0 12-12 12H26q-12 0-12-12z" fill="#fff"/><circle cx="25" cy="30" r="4"/><circle cx="39" cy="30" r="4"/><path d="M21 42h22l-4 6-4-4-3 4-3-4-4 4z"/>', f => `踩爛${TILES[f.t].name}的房子`, [[70, .8, .3], [60, 1.3, .35]]],
+  ['購地卡', '#1f62d6', '<path d="M12 8h34l8 8v40H12z" fill="#fff"/><path d="M20 20h20M20 29h24M20 38h12" stroke="currentColor" stroke-width="4"/><circle cx="43" cy="45" r="8"/>', f => `強制買下${TILES[f.t].name}`, [[523, .7], [784, .85, .2]]],
+  ['均富卡', '#b07a00', '<path d="M32 10v42M14 18h36M22 54h20" stroke="#fff" stroke-width="5"/><path d="M4 36 14 18l10 18a10 8 0 0 1-20 0zM40 36l10-18 10 18a10 8 0 0 1-20 0z" fill="#fff"/>', () => '所有人的現金平分', [[988, .7], [1175, .8], [1319, .9], [1568, 1, .2]]],
+  ['陷害卡', '#a01830', '<rect x="10" y="10" width="44" height="44" rx="5" fill="#fff"/><path d="M20 10v44M32 10v44M44 10v44" stroke="currentColor" stroke-width="5"/>', f => `${S.ps[f.to].name}進看守所`, [[740, .6, .16], [554, .8, .16], [740, 1, .16], [554, 1.2, .16]]],
+  ['遙控骰子', '#7f45d6', '<rect x="14" y="20" width="36" height="36" rx="8" fill="#fff"/><circle cx="24" cy="30" r="4"/><circle cx="40" cy="46" r="4"/><circle cx="32" cy="38" r="4"/><path d="M32 20V6M22 10q10-8 20 0" stroke="#fff" stroke-width="4" fill="none"/>', f => `走到${TILES[f.t].name}`, [[660, .6], [880, .7], [1320, .8, .16]]],
+  ['免付過路費卡', '#0d7f72', '<path d="M32 6 54 14v18q0 18-22 26Q10 50 10 32V14z" fill="#fff"/><path d="m21 32 8 8 15-17" stroke="currentColor" stroke-width="6" fill="none"/>', f => `${TILES[f.t].name}的過路費不用付`, [[587, .6], [880, .75, .25]]],
+  ['免費交保卡', '#b8702f', '<circle cx="20" cy="32" r="12" fill="#fff"/><circle cx="20" cy="32" r="5"/><path d="M32 32h26M48 32v10M56 32v10" stroke="#fff" stroke-width="6"/>', () => '離開看守所', [[440, .6], [660, .7], [880, .8, .2]]],
+];
+let fxId = null, fxN = 0, fxTimer;
+const freshFx = () => !!S.fx && S.id === fxId && S.fx.n !== fxN;
+function playFx() {
+  const el = $('fx'), f = S.fx;
+  if (fxId !== S.id) { fxId = S.id; fxN = f ? f.n : 0; el.hidden = true; return; } // 中途加入：之前用過的卡不重播
+  if (!freshFx()) return;
+  fxN = f.n; const d = FX[f.k]; if (!d || !S.ps[f.by] || speed !== 1) return;
+  el.style.setProperty('--k', d[1]);
+  el.innerHTML = `<div><svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">${d[2]}</svg><b>${d[0]}</b><p>${esc(S.ps[f.by].name)}<br>${esc(d[3](f))}</p></div>`;
+  el.hidden = false; clearTimeout(fxTimer); fxTimer = setTimeout(() => { el.hidden = true; }, 2800);
+  beep([880, 0, .06], [1320, .07, .1], ...d[4].map(([hz, at, len]) => [hz, at + .45, len])); View.fx(f); // 翻卡一聲，落到棋盤上再一聲
+}
 function openSheet(kind, t) { sheet = { kind, t }; sheetHtml = ''; bankAmt = null; if (kind === 'bank') bankOp = S.step === 'debt' ? (S.ps[ME].save ? 'take' : 'borrow') : 'save'; renderSheet(); if (!sheetEl.open) sheetEl.showModal(); }
 const closeSheet = () => { sheet = null; if (sheetEl.open) sheetEl.close(); };
 sheetEl.onclose = () => { sheet = null; };
@@ -382,7 +409,7 @@ function render() {
   document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : '') + (TEST ? ' test' : ''); keepAwake();
   $('bgm').hidden = play ? NET.role === 'client' && L.tv : !tv();
   $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('round').hidden = $('cam').hidden = $('mute').hidden = $('quit').hidden = !play;
-  if (play) renderGame(); else { $('card').hidden = true; closeSheet(); renderLobby(); }
+  if (play) { playFx(); renderGame(); } else { $('fx').hidden = true; fxId = null; $('card').hidden = true; closeSheet(); renderLobby(); }
   syncCam(); View.sync(S, ME); playMusic();
 }
 // 房主的畫面固定看整張地圖（常拿來投影給大家看）；其他人可以切成跟著棋子
@@ -399,7 +426,7 @@ for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEven
 $('bgm').onclick = () => { if (music && blocked) return; music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
 $('cam').onclick = () => { if (TEST) { speed = { 1: 5, 5: 0, 0: 1 }[speed]; labels(); return schedule(); } if (NET.role === 'host') return View.camera('all'); camMode = camMode === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
 $('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log');
-$('quit').onclick = () => { if (S.phase === 'end' || confirm(NET.role === 'client' ? '要離開嗎？你的位子會由電腦接手。' : '要結束這局回到大廳嗎？')) backToLobby(); };
+$('quit').onclick = () => { const c = NET.role === 'client'; if (TEST || (S.phase === 'end' && !c)) return backToLobby(); ask(c ? '要離開嗎？' : '要結束這局嗎？', S.phase === 'end' ? '離開後要重新掃碼才能再加入。' : c ? '你的位子會由電腦接手。' : NET.role ? '所有人都會回到大廳，這局不會保留。' : '會回到大廳，這局不會保留。', c ? '離開' : '結束這局', backToLobby); };
 const ready0 = View.ready; View.ready = () => { ready0(); camNow = ''; syncCam(); };
 if (TEST) Object.assign($('mode'), { href: './', textContent: '回到一般版（3D）' });
 labels(); render();

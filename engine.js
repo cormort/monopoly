@@ -107,6 +107,8 @@ const worth = i => S.ps[i].cash + S.ps[i].save - S.ps[i].loan + ownedBy(i).reduc
 const canRaise = i => S.ps[i].save + credit(S.ps[i]) + ownedBy(i).reduce((s, t) => s + resale(t) + S.own[t].lv * (TILES[t].cost || 0) / 2, 0);
 const canBuild = t => { const o = S.own[t], x = TILES[t]; return !!x.cost && o.lv < MAX_LV && !o.pawn; };
 // 第 11 輪起每 5 輪漲一次（+50%），不然錢一直變多，玩到剩一人會拖上百輪
+// 剛用掉的卡，畫面拿來放特效：k 0–5 是道具卡，6 免付過路費、7 免費交保；t 哪一格、to 對誰；n 遞增，各家畫面用它分辨放過了沒
+const effect = (k, by, t, to = -1) => { S.fx = { n: (S.fx ? S.fx.n : 0) + 1, k, by, t, to }; };
 const inflation = () => 1 + 0.5 * Math.max(0, Math.floor((S.round - 6) / 5));
 // 踩到要付多少（含集滿、物價與上限，取到十位數）；車站不用蓋房子，所以不跟著物價漲
 function rentAt(t, lv, full, stops) { return TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) : cap(Math.round(TILES[t].price * RENT_X[lv] * (full ? SET_X : 1) * inflation() / 10) * 10); }
@@ -163,7 +165,7 @@ function charge(amt, to, why, cat) {
   const p = cur();
   if (cat === 'rentOut' && hasGod(p, 'rich')) { amt = Math.round(amt / 2); why = `靠財神打對折，${why}`; }
   if (cat === 'rentOut' && hasGod(p, 'poor')) { amt = cap(amt * 2); why = `被窮神害得付兩倍，${why}`; }
-  if (cat === 'rentOut' && p.pass && amt >= PASS_MIN) { p.pass--; S.step = 'next'; return say(`${p.name} ${why}，用掉免付過路費卡，省下 ${money(amt)}。`, p.id); }
+  if (cat === 'rentOut' && p.pass && amt >= PASS_MIN) { p.pass--; effect(6, p.id, p.pos); S.step = 'next'; return say(`${p.name} ${why}，用掉免付過路費卡，省下 ${money(amt)}。`, p.id); }
   say(`${p.name} ${why}，要付 ${money(amt)}。`, p.id);
   S.debt = { amt, to, cat };
   if (p.cash >= amt) return payDebt();
@@ -281,6 +283,7 @@ const ACTS = {
       () => S.ps[x] && x !== p.id && !S.ps[x].out && !S.ps[x].jail, () => x >= 1 && x <= 12 && !p.jail][i];
     if (!ok()) return;
     S.used = true; p.tools.splice(at, 1);
+    effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % 28][i], i === 4 ? x : -1);
     if (i === 0) { S.blocks[x] = true; say(`${p.name} 在${TILES[x].name}放了路障。`, p.id); }
     if (i === 1) { o.lv = Math.max(0, o.lv - 2); say(`${p.name} 派怪獸踩爛了 ${S.ps[o.by].name} 在${TILES[x].name}的房子。`, p.id); }
     if (i === 2) { const was = S.ps[here.by], cost = landWorth(p.pos); gain(p, -cost, 'estate'); gain(was, cost, 'sale'); here.by = p.id; say(`${p.name} 用購地卡，花 ${money(cost)} 買下 ${was.name} 的${TILES[p.pos].name}。`, p.id); }
@@ -309,7 +312,7 @@ const ACTS = {
     walk(p, n);
   },
   bail(p) { if (!p.jail || p.cash < BAIL) return; gain(p, -BAIL, 'tax'); p.jail = 0; say(`${p.name} 付 ${money(BAIL)} 保釋金。`, p.id); },
-  free(p) { if (!p.jail || !p.free) return; p.free--; p.jail = 0; say(`${p.name} 用掉免費交保卡。`, p.id); },
+  free(p) { if (!p.jail || !p.free) return; p.free--; p.jail = 0; effect(7, p.id, p.pos); say(`${p.name} 用掉免費交保卡。`, p.id); },
   buy(p) {
     const x = TILES[p.pos];
     gain(p, -x.price, 'estate'); S.own[p.pos] = { by: p.id, lv: 0, pawn: false }; S.step = 'next';

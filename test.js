@@ -75,6 +75,8 @@ for (const m of Object.keys(E.MAPS)) { E.newGame([{ name: 'a' }, { name: 'b' }],
 E.useMap('tw'); s = start(); Object.assign(s, { limit: 20, round: 20 }); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 1, lv: 0 }; Object.assign(s.ps[0], { pos: 24, god: { k: 'poor', left: 3 } }); dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 7000);
 // 車站不跟著物價漲
 s = start(); s.own[4] = { by: 1, lv: 0 }; s.own[3] = { by: 1, lv: 1 }; const st0 = E.rentOf(4), ld0 = E.rentOf(3); s.round = 16; assert.equal(st0, 500); assert.equal(E.rentOf(4), 500); assert.equal(E.rentOf(3), ld0 * 2);
+// 用卡片會留下特效資料給每個人的畫面
+s = start(); s.ps[0].tools = [4, 0]; E.act(0, 'use', 4 + 10); assert.deepEqual(s.fx, { n: 1, k: 4, by: 0, t: 7, to: 1 }); E.act(0, 'use', 0 + 10 * 5); assert.equal(s.fx.n, 1, '沒用成就不放特效'); s.used = false; E.act(0, 'use', 0 + 10 * 5); assert.deepEqual(s.fx, { n: 2, k: 0, by: 0, t: 5, to: -1 });
 // 物價上漲
 s = start(); for (const [r, x] of [[10, 1], [11, 1.5], [15, 1.5], [16, 2]]) { s.round = r; assert.equal(E.inflation(), x); }
 s = start(); Object.assign(s, { limit: 20, round: 20, turn: 2, step: 'next' }); E.tick(); assert.equal(s.phase, 'end'); assert(!s.log.some(l => /物價/.test(l.text)), '結束了就別再說漲價'); assert.equal(s.round, 20, '結束畫面停在最後一輪，過路費倍率才不會跳成下一級');

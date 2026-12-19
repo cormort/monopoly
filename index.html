@@ -27,6 +27,16 @@ button:disabled{opacity:.42;cursor:default}:focus-visible{outline:3px solid #0a3
 #round{flex:none;background:rgba(13,47,51,.78);color:#fff;border-radius:12px;padding:9px 14px}#tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tools button{background:rgba(255,255,255,.93)}
 #card{position:absolute;left:50%;top:50%;width:min(270px,64%);aspect-ratio:3/4;translate:-50% -50%;border-radius:20px;background:#fff;border:10px solid var(--k);padding:22px 18px;display:flex;flex-direction:column;text-align:center;justify-content:space-between;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.35);animation:flip .5s ease-out}
 #card b{font-weight:400;font-size:34px;color:var(--k)}#card p{font-size:21px;line-height:1.4}#card i{width:76px;height:76px;border-radius:50%;background:var(--k);color:#fff;font:400 46px/76px Huninn,sans-serif}
+/* 用卡片的特效：卡片翻出來，放射光、一圈衝擊波，再縮小消失 */
+#fx{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;overflow:hidden;animation:fxbg 2.8s both}#fx::before,#fx::after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%}
+#fx::before{width:min(150vw,900px);aspect-ratio:1;background:repeating-conic-gradient(var(--k) 0 10deg,transparent 10deg 20deg);-webkit-mask:radial-gradient(#000,transparent 62%);mask:radial-gradient(#000,transparent 62%);animation:fxray 2.8s both}
+#fx::after{width:220px;aspect-ratio:1;border-radius:50%;border:14px solid #fff;animation:fxring .8s .45s both ease-out}
+#fx div{position:relative;z-index:1;width:min(230px,56%);aspect-ratio:3/4;padding:16px 12px;border-radius:20px;background:var(--k);border:8px solid #fff;color:#fff;box-shadow:0 18px 44px rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;animation:fxcard 2.8s both}
+#fx svg{width:46%;color:var(--k)}#fx b{font-weight:400;font-size:28px;line-height:1.2}#fx p{font-size:18px;line-height:1.35;overflow-wrap:anywhere}
+@keyframes fxbg{0%,100%{background:transparent}12%,38%{background:rgba(5,25,30,.45)}50%{background:transparent}}@keyframes fxray{0%{opacity:0;transform:scale(.3)}18%,38%{opacity:.75}54%,100%{opacity:0;transform:scale(1.1) rotate(70deg)}}
+@keyframes fxring{0%{opacity:0;transform:scale(.5)}20%{opacity:1}100%{opacity:0;transform:scale(3.2)}}
+@keyframes fxcard{0%{opacity:0;transform:perspective(900px) translateY(60%) rotateY(-200deg) scale(.3)}15%{opacity:1;transform:perspective(900px) scale(1.12)}20%,42%{opacity:1;transform:perspective(900px) scale(1)}54%,100%{opacity:0;transform:perspective(900px) scale(.2)}}
+#ask{padding:22px;text-align:center;width:min(92vw,400px)}#ask[open]{gap:14px}#ask h2{font-size:25px}#ask .row button{flex:1;min-height:54px}
 @keyframes flip{0%{transform:perspective(900px) rotateY(180deg) scale(.4);opacity:0}}
 #panel{overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;background:#fff}
 /* 大廳 */
@@ -86,7 +96,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 <main id="app">
  <section id="stage"><canvas id="gl" aria-label="3D 棋盤，點格子可以看地契"></canvas><h1 id="logo">環遊<br>大富翁</h1><p id="loading" role="status">載入棋盤中…</p>
   <div id="hud"><span id="round"></span><div id="tools"><button id="cam"></button><button id="bgm"></button><button id="mute"></button><button id="full" hidden>全螢幕</button><button id="quit">離開</button></div></div>
-  <div id="card" hidden><b></b><p></p><i aria-hidden="true"></i></div></section>
+  <div id="card" hidden><b></b><p></p><i aria-hidden="true"></i></div><div id="fx" hidden></div></section>
  <section id="panel">
   <div id="setup">
    <div><label class="lab" for="name">你的名字</label><input id="name" maxlength="8" autocomplete="nickname" placeholder="最多 8 個字"></div>
@@ -119,6 +129,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
   </div>
  </section>
 </main>
+<dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t"></h2><p id="ask-p"></p><div class="row"><button id="ask-yes"></button><button class="go" id="ask-no">繼續</button></div></dialog>
 <dialog id="sheet" aria-labelledby="sheet-t"></dialog>
 <script src="engine.js"></script>
 <script src="ui.js"></script>
