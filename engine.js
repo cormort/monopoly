@@ -268,7 +268,7 @@ function nextTurn() {
     S.turn = (S.turn + 1) % S.ps.length;
     if (S.turn === S.first) { spawnGod(); const was = inflation(); S.hist.push(S.ps.map(p => worth(p.id))); S.round++; if (inflation() > was && !(S.limit && S.round > S.limit)) say(`第 ${S.round} 輪，物價上漲！過路費變成原價的 ${inflation()} 倍。`); }
   } while (cur().out);
-  if (S.limit && S.round > S.limit) return finish(`${S.limit} 輪結束，`);
+  if (S.limit && S.round > S.limit) { S.round = S.limit; return finish(`${S.limit} 輪結束，`); }
   S.step = 'roll';
 }
 

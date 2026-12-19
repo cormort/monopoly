@@ -75,7 +75,7 @@ for (const m of Object.keys(E.MAPS)) { E.newGame([{ name: 'a' }, { name: 'b' }],
 E.useMap('tw'); s = start(); Object.assign(s, { limit: 20, round: 20 }); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 1, lv: 0 }; Object.assign(s.ps[0], { pos: 24, god: { k: 'poor', left: 3 } }); dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 3000);
 // 物價上漲
 s = start(); for (const [r, x] of [[10, 1], [11, 1.5], [15, 1.5], [16, 2]]) { s.round = r; assert.equal(E.inflation(), x); }
-s = start(); Object.assign(s, { limit: 20, round: 20, turn: 2, step: 'next' }); E.tick(); assert.equal(s.phase, 'end'); assert(!s.log.some(l => /物價/.test(l.text)), '結束了就別再說漲價');
+s = start(); Object.assign(s, { limit: 20, round: 20, turn: 2, step: 'next' }); E.tick(); assert.equal(s.phase, 'end'); assert(!s.log.some(l => /物價/.test(l.text)), '結束了就別再說漲價'); assert.equal(s.round, 20, '結束畫面停在最後一輪，過路費倍率才不會跳成下一級');
 // 每張卡都跑一次
 for (const deck of ['luck', 'fate']) E.CARDS[deck].forEach((c, i) => { s = start(); E.rand = () => 0.4; s.own[1] = { by: 0, lv: 2 }; s.ps[0].pos = deck === 'luck' ? 10 : 2; s.step = 'card'; s.card = { deck, i }; const tot = s.ps.reduce((a, p) => a + p.cash, 0);
   E.act(0, 'ok'); if (c.allTax) assert.equal(tot, 45000), assert.equal(s.ps.reduce((a, p) => a + p.cash, 0), 40500); else if (c.each || c.gap) assert.equal(s.ps.reduce((a, p) => a + p.cash, 0), tot, c.t); else if (c.cash) assert.equal(s.ps[0].cash, 15000 + c.cash); assert(['next', 'moving'].includes(s.step), c.t); });
