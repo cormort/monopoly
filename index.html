@@ -111,7 +111,8 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
    <p class="err" id="err" role="alert"></p>
    <button class="go" id="go-btn">開始遊戲</button>
    <div id="multi"><button id="host" style="width:100%">開房間找朋友玩</button><button id="host-tv" style="width:100%;margin-top:8px">這台當大螢幕，大家用手機玩</button>
-    <form class="row" id="join" style="margin-top:8px"><input id="room-in" maxlength="4" placeholder="輸入 4 碼房間代碼" aria-label="房間代碼" autocomplete="off" autocapitalize="characters"><button>加入</button></form></div>
+    <form class="row" id="join" style="margin-top:8px"><input id="room-in" maxlength="4" placeholder="輸入 4 碼房間代碼" aria-label="房間代碼" autocomplete="off" autocapitalize="characters"><button>加入</button></form>
+    <form class="row" id="pin-form" style="margin-top:8px" hidden><input id="pin-in" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="輸入 4 碼重連數字" aria-label="重連數字" autocomplete="off"><button class="go">重新加入</button></form></div>
    <a id="mode" href="?test">電腦測試版（不用 3D）</a>
    <details><summary>怎麼玩</summary><ul>
     <li>接電視玩：平板按「這台當大螢幕」，再把畫面投到電視。每個人用手機掃 QR code，在自己的手機上操作。</li>

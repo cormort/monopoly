@@ -1,5 +1,5 @@
 // 環遊大富翁 Service Worker：讓單機模式可以離線遊玩
-const CACHE = 'monopoly-v1';
+const CACHE = 'monopoly-v2';
 const CORE = [
   './',
   './index.html',
