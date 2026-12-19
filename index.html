@@ -75,11 +75,11 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 #chart{width:100%;height:170px;display:block}.key{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:14px}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--o);margin-right:5px}
 /* 電腦測試版：平面棋盤 */
 .test #logo,.test #nav,.test #bgm{display:none}#mode{color:inherit}.test #log{display:block}
-#flat{position:absolute;inset:68px 12px 12px;display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));gap:4px;max-width:calc(100dvh + 60px);margin:auto}
-#flat button{min-height:0;padding:4px 5px;border-radius:8px;background:#fff;border-top:8px solid var(--g);box-shadow:inset 0 0 0 3px var(--o,transparent);display:flex;flex-wrap:wrap;align-content:flex-start;gap:0 6px;text-align:left;overflow:hidden;line-height:1.25}
-#flat button b{font-weight:400;font-size:15px;width:100%;white-space:nowrap}#flat small{font-size:13px}#flat .lv{color:var(--o)}#flat em{font-style:normal;font-size:12px;background:var(--ink);color:#fff;border-radius:5px;padding:0 5px}
-#flat .here{background:var(--sun)}#flat span{display:flex;gap:2px;flex-wrap:wrap;width:100%}#flat span i{width:20px;height:20px;border-radius:50%;background:var(--o);color:#fff;font:12px/20px Huninn,sans-serif;text-align:center}
-#flat div{grid-area:2/2/8/8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff}#flat div b{font-weight:400;font-size:clamp(22px,3vw,40px)}#flat div p{display:flex;gap:10px}
+#flat{position:absolute;inset:68px 12px 12px;display:grid;grid-template:repeat(11,minmax(0,1fr))/repeat(11,minmax(0,1fr));gap:3px;max-width:calc(100dvh + 60px);margin:auto}
+#flat button{min-height:0;padding:3px 4px;border-radius:7px;background:#fff;border-top:6px solid var(--g);box-shadow:inset 0 0 0 3px var(--o,transparent);display:flex;flex-wrap:wrap;align-content:flex-start;gap:0 4px;text-align:left;overflow:hidden;line-height:1.2}
+#flat button b{font-weight:400;font-size:13px;width:100%;white-space:nowrap}#flat small{font-size:11px}#flat .lv{color:var(--o)}#flat em{font-style:normal;font-size:11px;background:var(--ink);color:#fff;border-radius:5px;padding:0 4px}
+#flat .here{background:var(--sun)}#flat span{display:flex;gap:2px;flex-wrap:wrap;width:100%}#flat span i{width:18px;height:18px;border-radius:50%;background:var(--o);color:#fff;font:11px/18px Huninn,sans-serif;text-align:center}
+#flat div{grid-area:2/2/11/11;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff}#flat div b{font-weight:400;font-size:clamp(22px,3vw,40px)}#flat div p{display:flex;gap:10px}
 #flat div i{width:54px;height:54px;border-radius:12px;background:#fff;color:var(--ink);font:30px/54px Huninn,sans-serif;text-align:center}
 @media(max-width:860px){
  .test #full,.test #fx-btn{display:none}#flat{inset:56px 6px 6px;gap:2px}#flat button{padding:2px;border-top-width:5px;border-radius:5px;gap:0 3px}#flat button b{font-size:11px}#flat small{font-size:10px}#flat em{font-size:9px;padding:0 2px}#flat span i{width:14px;height:14px;font-size:9px;line-height:14px}.test.lobby #flat{top:6px}

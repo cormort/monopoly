@@ -1,7 +1,7 @@
 // 平面棋盤：電腦測試版（網址加 ?test）用它代替 scene.js，不載入 3D
 {
 const el = document.createElement('div'); el.id = 'flat'; document.getElementById('gl').replaceWith(el);
-const at = i => [[8, 8 - i], [15 - i, 1], [1, i - 13], [i - 20, 8]][Math.floor(i / 7)]; // [列, 欄]，走向和 3D 棋盤一樣：起點在右下，往左走
+const at = i => { const G = SIDE + 1, s = Math.floor(i / SIDE), k = i % SIDE; return [[G, G - k], [G - k, 1], [1, k + 1], [k + 1, G]][s]; }; // [列, 欄]，走向和 3D 棋盤一樣：起點在右下，往左走
 const dot = (p, i) => `<i style="--o:${PLAYER[i]}">${i + 1}</i>`;
 View.sync = S => {
   const on = S.phase !== 'lobby', num = n => n.toLocaleString('en-US');

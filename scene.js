@@ -13,11 +13,12 @@ const LOOK = {
   world: { sea: '#2b6fb0', ground: '#8fce8a', slab: '#5b3a78', props: [['globe', 0, -.6, .95]], tree: 'palm', n: 12 },
 };
 
-// 角落 1.6 見方，其他格 1×1.6；整圈 9.2 見方
-const side = i => Math.floor(i / 7), corner = i => i % 7 === 0;
+// 角落 1.6 見方，其他格 1×1.6；整圈依 SIDE 自動放大（10 格邊＝40 格、12.2 見方）
+const HALF = (SIDE - 1) / 2, EDGE = HALF + .8, SPAN = EDGE * 2 + 1.6;
+const side = i => Math.floor(i / SIDE), corner = i => i % SIDE === 0;
 function spot(i) {
-  const s = side(i), k = i % 7, a = k ? 3.5 - k : 3.8;
-  return [V(a, 0, 3.8), V(-3.8, 0, a), V(-a, 0, -3.8), V(3.8, 0, -a)][s];
+  const s = side(i), k = i % SIDE, a = k ? HALF + .5 - k : EDGE;
+  return [V(a, 0, EDGE), V(-EDGE, 0, a), V(-a, 0, -EDGE), V(EDGE, 0, -a)][s];
 }
 const dims = i => corner(i) ? [1.6, 1.6] : side(i) % 2 ? [1.6, 1] : [1, 1.6];
 const inward = i => [V(0, 0, -1), V(1, 0, 0), V(0, 0, 1), V(-1, 0, 0)][side(i)];
@@ -29,7 +30,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, .1, 120);
 const hemi = new THREE.HemisphereLight('#ffffff', '#b9c7a8', 1.5), sun = new THREE.DirectionalLight('#fff1d6', 2.6);
 sun.position.set(-5, 10, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
-Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 26 });
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 });
 scene.add(hemi, sun);
 const ctl = new OrbitControls(cam, canvas);
 Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 4, maxDistance: 34, maxPolarAngle: 1.35, minPolarAngle: .15 });
@@ -37,9 +38,9 @@ Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 4, maxD
 const M = {}; // 模型
 // 景點擺在自己那格旁邊：後排放棋盤外側（不擋字），其他三邊放內側；縮放到同樣大小
 function landmark(i, name) {
-  const p = spot(i), n = inward(i), back = side(i) === 2, o = model(name), b = new THREE.Box3().setFromObject(o), z = b.getSize(V(0, 0, 0)), tight = side(i) === 0 || Math.abs(p.z) > 2.4, s = Math.min((tight && !back ? .74 : .95) / z.x, (tight && !back ? .74 : .9) / z.z, (back ? 1.3 : 1.15) / z.y);
+  const p = spot(i), n = inward(i), back = side(i) === 2, o = model(name), b = new THREE.Box3().setFromObject(o), z = b.getSize(V(0, 0, 0)), tight = side(i) === 0 || Math.abs(p.z) > EDGE - 1.4, s = Math.min((tight && !back ? .74 : .95) / z.x, (tight && !back ? .74 : .9) / z.z, (back ? 1.3 : 1.15) / z.y);
   const d = back ? -1.3 : 1.36; // 前排往中間收一點，才不會和左右兩排撞在轉角
-  return put(o, side(i) === 0 ? p.x * .74 : p.x + n.x * d, .13, p.z + n.z * d, s);
+  return put(o, side(i) === 0 ? p.x * .82 : p.x + n.x * d, .13, p.z + n.z * d, s);
 }
 let board, state = null, me = 0, mapId = '', tiles = [], marks = [], tokens = [], dice = [], train = [], clouds = [], ready = false;
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -86,15 +87,15 @@ function face(i, x) {
 function build(id) {
   endFx(); if (board) { scene.remove(board); board.traverse(m => { if (m.userData.own) { [].concat(m.material).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); m.geometry.dispose(); } }); }
   const L = LOOK[id], X = MAPS[id].tiles; mapId = id; board = new THREE.Group(); tiles = []; marks = []; tokens = []; train = []; clouds = []; blocks = {}; gods = Array.from({ length: 7 }, () => ({})); // 0–5 跟著玩家的神明，6 在路上等人的
-  scene.background = new THREE.Color(L.sea); scene.fog = new THREE.Fog(L.sea, 26, 60);
+  scene.background = new THREE.Color(L.sea); scene.fog = new THREE.Fog(L.sea, 34, 76);
   const own = (m, shadow) => { m.userData.own = true; if (shadow) m.castShadow = true; board.add(m); return m; };
-  own(flat(new THREE.PlaneGeometry(160, 160), L.sea, -.42));
-  for (const [r, o] of [[10.6, .32], [11.5, .14]]) own(flat(new THREE.ShapeGeometry(rounded(r, r + 1.16, 1.6), 8), '#ffffff', -.41 + r / 5000, { transparent: true, opacity: o, depthWrite: false })).position.z = -.58;
-  own(flat(new THREE.ShapeGeometry(rounded(9.5, 1.16, .3), 8), L.ground, .125)).position.z = -5.28;
-  const slab = own(new THREE.Mesh(new THREE.ExtrudeGeometry(rounded(9.64, 10.8, .5), { depth: .46, bevelSize: .06, bevelThickness: .06, bevelSegments: 3 }), new THREE.MeshStandardMaterial({ color: L.slab, roughness: .6 })), 1); slab.rotation.x = -Math.PI / 2; slab.position.set(0, -.4, -.58); slab.receiveShadow = true;
-  own(flat(new THREE.ShapeGeometry(rounded(5.94, 5.94, .35), 8), L.ground, .125));
+  own(flat(new THREE.PlaneGeometry(180, 180), L.sea, -.42));
+  for (const [r, o] of [[SPAN + 1.4, .32], [SPAN + 2.3, .14]]) own(flat(new THREE.ShapeGeometry(rounded(r, r + 1.16, 1.6), 8), '#ffffff', -.41 + r / 5000, { transparent: true, opacity: o, depthWrite: false })).position.z = -.58;
+  own(flat(new THREE.ShapeGeometry(rounded(SPAN + .3, 1.16, .3), 8), L.ground, .125)).position.z = -(EDGE + 1.48);
+  const slab = own(new THREE.Mesh(new THREE.ExtrudeGeometry(rounded(SPAN + .44, SPAN + 1.6, .5), { depth: .46, bevelSize: .06, bevelThickness: .06, bevelSegments: 3 }), new THREE.MeshStandardMaterial({ color: L.slab, roughness: .6 })), 1); slab.rotation.x = -Math.PI / 2; slab.position.set(0, -.4, -.58); slab.receiveShadow = true;
+  own(flat(new THREE.ShapeGeometry(rounded(HALF * 2 - .06, HALF * 2 - .06, .35), 8), L.ground, .125));
   const plaza = own(flat(new THREE.CircleGeometry(1, 48), '#fff7e2', .13)); plaza.position.set(0, .13, .85); plaza.scale.set(1.1, .62, 1);
-  own(flat(new THREE.ShapeGeometry(rounded(3.6, 3.6, .7, .11), 10), '#c9b48a', .134)); // 鐵軌
+  own(flat(new THREE.ShapeGeometry(rounded(5.32, 5.32, .85, .11), 10), '#c9b48a', .134)); // 鐵軌
   // 格子
   X.forEach((x, i) => {
     const [w, h] = dims(i), p = spot(i), n = inward(i);
@@ -142,7 +143,7 @@ function sync(S, ME) {
     t.o.visible = !p.out;
     if (end === p.pos) return;
     const walk = i === S.turn && S.step === 'moving' && S.steps, n = Math.abs(S.steps);
-    if (walk && (end + S.steps + 28) % 28 === p.pos) for (let k = 1; k <= n; k++) t.path.push({ to: (end + Math.sign(S.steps) * k + 28) % 28, d: .19, h: .32 });
+    if (walk && (end + S.steps + SIZE) % SIZE === p.pos) for (let k = 1; k <= n; k++) t.path.push({ to: (end + Math.sign(S.steps) * k + SIZE) % SIZE, d: .19, h: .32 });
     else t.path.push({ to: p.pos, d: .55, h: 1.4 }); // 進看守所或畫面跟不上：直接飛過去
     if (roll) t.wait = .95 - roll.t;
     if (fx) t.wait = Math.max(t.wait, HIT + .3 - fx.t); // 先看完卡片特效再走
@@ -165,7 +166,7 @@ function sync(S, ME) {
   const tk = `${S.id}/${S.turns}`; if (tk !== turnKey) { turnKey = tk; if (mode === 'follow') held = false; }
 }
 
-const home = V(.2, 12.4, 10.6).normalize(), look = V(0, 0, 0), want = V(0, 0, 0), wantPos = V(0, 0, 0), corners = [V(-4.9, -.4, -6), V(4.9, -.4, -6), V(-4.7, 1.35, -5.3), V(4.7, 1.35, -5.3), V(-4.9, -.4, 4.9), V(4.9, -.4, 4.9), V(-4.9, .5, 4), V(4.9, .5, 4)];
+const home = V(.2, 12.4, 10.6).normalize(), look = V(0, 0, 0), want = V(0, 0, 0), wantPos = V(0, 0, 0), corners = [V(-(EDGE + 1.1), -.4, -(EDGE + 2.2)), V(EDGE + 1.1, -.4, -(EDGE + 2.2)), V(-(EDGE + .9), 1.35, -(EDGE + 1.5)), V(EDGE + .9, 1.35, -(EDGE + 1.5)), V(-(EDGE + 1.1), -.4, EDGE + 1.1), V(EDGE + 1.1, -.4, EDGE + 1.1), V(-(EDGE + 1.1), .5, EDGE + .2), V(EDGE + 1.1, .5, EDGE + .2)];
 let fitD = 16, shift = [0, 0, 1, 1], shifted = null;
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
@@ -182,7 +183,7 @@ function resize() {
 }
 let snap = true;
 const railAt = s => { // 圓角方形軌道上的位置
-  const a = 1.745, r = .65, L = 2 * (a - r), q = Math.PI / 2 * r, T = 4 * (L + q); s = (s % T + T) % T; const k = Math.floor(s / (L + q)), u = s - k * (L + q);
+  const a = 2.6, r = .8, L = 2 * (a - r), q = Math.PI / 2 * r, T = 4 * (L + q); s = (s % T + T) % T; const k = Math.floor(s / (L + q)), u = s - k * (L + q);
   let x, z, d; if (u < L) { x = a - r - u; z = a; d = 0; } else { const f = (u - L) / r; x = -(a - r) - Math.sin(f) * r; z = a - r + Math.cos(f) * r; d = f; }
   const c = Math.cos(k * Math.PI / 2), n = Math.sin(k * Math.PI / 2); return [x * c - z * n, x * n + z * c, -(d + k * Math.PI / 2) + Math.PI / 2];
 };

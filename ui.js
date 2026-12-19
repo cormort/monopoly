@@ -324,17 +324,17 @@ const head = (title, g) => `<div class="dh ${g ? 'w' : ''}" style="${g ? `--g:${
 const when = () => S.phase !== 'play' || S.ps[ME].out ? '' : S.step === 'debt' && S.turn === ME ? `<p class="err">還差 ${money(S.debt.amt - S.ps[ME].cash)}，籌到就自動付清。</p>` : can('save') ? '' : '<p class="note">輪到你、擲骰子之前才能操作，現在先看看。</p>';
 // 這張道具卡現在能用在哪些對象：[值, 顯示文字]
 function toolPicks(i) {
-  const p = S.ps[ME], far = t => `${TILES[t].name}（前方 ${(t - p.pos + 28) % 28} 格）`, all = TILES.map((x, t) => t).sort((a, b) => (a - p.pos + 28) % 28 - (b - p.pos + 28) % 28);
+  const p = S.ps[ME], far = t => `${TILES[t].name}（前方 ${(t - p.pos + SIZE) % SIZE} 格）`, all = TILES.map((x, t) => t).sort((a, b) => (a - p.pos + SIZE) % SIZE - (b - p.pos + SIZE) % SIZE);
   return [() => all.filter(t => !S.blocks[t] && !S.ps.some(o => !o.out && o.pos === t)).map(t => [t, far(t)]),
     () => Object.keys(S.own).map(Number).filter(t => S.own[t].by !== ME && S.own[t].lv).sort((a, b) => rentOf(b) - rentOf(a)).map(t => [t, `${S.ps[S.own[t].by].name}的${TILES[t].name}（${LV_NAME[S.own[t].lv]}）`]),
     () => { const o = S.own[p.pos]; return o && o.by !== ME && p.cash >= landWorth(p.pos) ? [[0, `${TILES[p.pos].name}，${money(landWorth(p.pos))}`]] : []; }, () => [[0, '']],
-    () => S.ps.filter(o => o.id !== ME && !o.out && !o.jail).map(o => [o.id, o.name]), () => p.jail ? [] : Array.from({ length: 12 }, (_, k) => [k + 1, `${k + 1} 步，到${TILES[(p.pos + k + 1) % 28].name}`])][i]();
+    () => S.ps.filter(o => o.id !== ME && !o.out && !o.jail).map(o => [o.id, o.name]), () => p.jail ? [] : Array.from({ length: 12 }, (_, k) => [k + 1, `${k + 1} 步，到${TILES[(p.pos + k + 1) % SIZE].name}`])][i]();
 }
 const SHEETS = {
   tool() {
     const p = S.ps[ME], ok = can('use') && !S.used, god = p.god && GODS[p.god.k];
     return head('道具卡') + when() + (S.used && S.turn === ME ? '<p class="note">這回合已經用過一張。</p>' : '') + (god ? `<p>${god.name}跟著你，還有 ${+p.god.left} 回合：${god.t}</p>` : '')
-      + (p.tools.map((i, k) => { const t = TOOLS[i], to = toolPicks(i); return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}</div></div><div></div><div class="ops">${p.tools.indexOf(i) < k ? '<span class="note">同一張，先用上面那張</span>' : !to.length ? '<span class="note">現在沒有可以用的對象</span>' : `${t.need ? `<select data-pick="${i}" aria-label="${t.name}的對象">${to.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select>` : to[0][1] ? `<span class="note">${to[0][1]}</span>` : ''}<button class="go" data-use="${i}" ${ok ? '' : 'disabled'}>使用</button>`}</div></div>`; }).join('') || `<p class="note">還沒有道具卡。停在${TILES[14].name}、抽到卡片或遇到福神都能拿到。</p>`)
+      + (p.tools.map((i, k) => { const t = TOOLS[i], to = toolPicks(i); return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}</div></div><div></div><div class="ops">${p.tools.indexOf(i) < k ? '<span class="note">同一張，先用上面那張</span>' : !to.length ? '<span class="note">現在沒有可以用的對象</span>' : `${t.need ? `<select data-pick="${i}" aria-label="${t.name}的對象">${to.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select>` : to[0][1] ? `<span class="note">${to[0][1]}</span>` : ''}<button class="go" data-use="${i}" ${ok ? '' : 'disabled'}>使用</button>`}</div></div>`; }).join('') || `<p class="note">還沒有道具卡。停在${TILES[SIDE * 2].name}、抽到卡片或遇到福神都能拿到。</p>`)
       + `<p class="note" style="margin-top:12px">擲骰子前可以用，每回合一張，最多帶 ${HAND} 張。</p></div>`;
   },
   land() {

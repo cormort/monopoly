@@ -4,38 +4,39 @@ const land = (name, g, price, sight, mark) => ({ k: 'land', name, g, price, cost
 const stop = (name, m = 'station') => ({ k: 'stop', name, price: 2000, m });
 const LUCK = { k: 'luck', name: '機會' }, FATE = { k: 'fate', name: '命運' }, TAXES = { k: 'tax', name: '繳稅' };
 const GO = { k: 'go', name: '起點' }, CELL = { k: 'jail', name: '看守所' }, COP = { k: 'arrest', name: '被逮捕' }, rest = name => ({ k: 'rest', name });
-// 每張地圖都是 28 格：四個角固定在 0、7、14、21；trips 是卡片裡「前往某地」的三個目的地
+// 每張地圖都是 40 格（每邊 10 格，四個角固定在 0、10、20、30）；trips 是卡片裡「前往某地」的三個目的地
+const SIDE = 10, SIZE = SIDE * 4;
 const MAPS = {
   tw: {
-    name: '台灣環島', groups: { A: '離島', B: '東部', C: '南部', D: '中部', E: '北部', F: '臺北' },
-    tiles: [GO, land('金門', 'A', 600, '莒光樓', 'juguang'), FATE, land('澎湖', 'A', 800, '雙心石滬', 'weir'), stop('臺鐵'), land('臺東', 'B', 1000, '三仙台八拱橋', 'sanxian'), land('花蓮', 'B', 1200, '太魯閣', 'taroko'),
-      CELL, land('宜蘭', 'B', 1400, '龜山島', 'turtle'), land('墾丁', 'C', 1600, '鵝鑾鼻燈塔', 'light'), LUCK, land('高雄', 'C', 1800, '龍虎塔', 'dragon'), land('臺南', 'C', 2000, '赤崁樓', 'chihkan'), stop('高鐵'),
-      rest('逛夜市'), land('阿里山', 'D', 2200, '森林鐵路', 'alishan'), land('日月潭', 'D', 2200, '慈恩塔', 'cien'), FATE, land('臺中', 'D', 2400, '高美濕地', 'gaomei'), land('新竹', 'E', 2600, '東門城', 'eastgate'), land('桃園', 'E', 2600, '石門水庫', 'shimen'),
-      COP, land('淡水', 'E', 2800, '紅毛城', 'redfort'), LUCK, stop('機場', 'plane'), land('西門町', 'F', 3400, '西門紅樓', 'redhouse'), TAXES, land('信義區', 'F', 4000, '臺北 101', 'tower')],
-    trips: [[13, '搭上高鐵，直達高鐵站。'], [22, '臨時想看夕陽，前進到淡水。'], [6, '跟團去太魯閣，前進到花蓮。']],
+    name: '台灣環島', groups: { A: '離島', B: '東部', C: '南部', D: '中部', E: '桃竹苗中', F: '北北桃基' },
+    tiles: [GO, land('金門', 'A', 600, '莒光樓', 'juguang'), FATE, land('連江', 'A', 700, '東湧燈塔', 'dongyong'), land('澎湖', 'A', 800, '雙心石滬', 'weir'), stop('臺鐵'), land('臺東', 'B', 1000, '三仙台八拱橋', 'sanxian'), LUCK, land('花蓮', 'B', 1200, '太魯閣', 'taroko'), land('宜蘭', 'B', 1400, '龜山島', 'turtle'),
+      CELL, land('屏東', 'C', 1500, '鵝鑾鼻燈塔', 'light'), FATE, land('高雄', 'C', 1800, '龍虎塔', 'dragon'), land('臺南', 'C', 2000, '赤崁樓', 'chihkan'), stop('高鐵'), land('嘉義縣', 'C', 2000, '阿里山小火車', 'alishan'), LUCK, land('嘉義市', 'D', 2100, '射日塔', 'sunshot'), land('雲林', 'D', 2200, '西螺大橋', 'xiluo'),
+      rest('逛夜市'), land('南投', 'D', 2200, '慈恩塔', 'cien'), FATE, land('彰化', 'D', 2300, '八卦山大佛', 'buddha'), land('臺中', 'E', 2400, '高美濕地', 'gaomei'), stop('捷運'), land('苗栗', 'E', 2500, '龍騰斷橋', 'longteng'), TAXES, land('新竹縣', 'E', 2600, '內灣吊橋', 'neiwan'), land('新竹市', 'E', 2700, '東門城', 'eastgate'),
+      COP, land('桃園', 'F', 2800, '石門水庫', 'shimen'), LUCK, land('基隆', 'F', 3000, '基隆港塔', 'keelung'), FATE, stop('機場', 'plane'), land('新北', 'F', 3200, '紅毛城', 'redfort'), TAXES, LUCK, land('臺北', 'F', 4000, '臺北 101', 'tower')],
+    trips: [[15, '搭上高鐵，直達高鐵站。'], [36, '臨時想看夕陽，前進到新北。'], [8, '跟團去太魯閣，前進到花蓮。']],
   },
   jp: {
-    name: '日本列島', groups: { A: '南國', B: '西日本', C: '關西', D: '中部', E: '北日本', F: '東京' },
-    tiles: [GO, land('那霸', 'A', 600, '首里城', 'shuri'), LUCK, land('鹿兒島', 'A', 800, '櫻島火山', 'sakurajima'), stop('博多站'), land('福岡', 'B', 1000, '福岡塔', 'fukuoka'), land('長崎', 'B', 1200, '眼鏡橋', 'megane'),
-      CELL, land('廣島', 'B', 1400, '嚴島神社大鳥居', 'itsuku'), land('神戶', 'C', 1600, '神戶港塔', 'kobe'), land('大阪', 'C', 1800, '大阪城', 'osaka'), stop('新大阪站'), land('京都', 'C', 2000, '金閣寺', 'kinkaku'), FATE,
-      rest('泡溫泉'), land('名古屋', 'D', 2200, '名古屋城', 'nagoya'), land('金澤', 'D', 2200, '兼六園石燈籠', 'kotoji'), LUCK, land('富士山', 'D', 2400, '忠靈塔', 'pagoda'), land('仙台', 'E', 2600, '伊達政宗騎馬像', 'date'), stop('大宮站'),
-      COP, land('函館', 'E', 2600, '五稜郭塔', 'goryo'), land('札幌', 'E', 2800, '時計台', 'tokei'), FATE, land('淺草', 'F', 3400, '雷門', 'kaminari'), TAXES, land('銀座', 'F', 4000, '和光鐘樓', 'wako')],
-    trips: [[11, '搭上新幹線，直達新大阪站。'], [23, '想吃海鮮，前進到札幌。'], [12, '跟團去賞楓，前進到京都。']],
+    name: '日本列島', groups: { A: '南國', B: '西日本', C: '關西', D: '中部', E: '北日本', F: '首都圈' },
+    tiles: [GO, land('那霸', 'A', 600, '首里城', 'shuri'), FATE, land('鹿兒島', 'A', 700, '櫻島火山', 'sakurajima'), land('熊本', 'A', 800, '熊本城', 'kumamoto'), stop('博多站'), land('福岡', 'B', 1000, '福岡塔', 'fukuoka'), LUCK, land('長崎', 'B', 1200, '眼鏡橋', 'megane'), land('廣島', 'B', 1400, '嚴島神社大鳥居', 'itsuku'),
+      CELL, land('岡山', 'C', 1500, '岡山城', 'okayama'), FATE, land('神戶', 'C', 1800, '神戶港塔', 'kobe'), land('大阪', 'C', 2000, '大阪城', 'osaka'), stop('新大阪站'), land('京都', 'C', 2000, '金閣寺', 'kinkaku'), LUCK, land('奈良', 'D', 2100, '東大寺', 'nara'), land('名古屋', 'D', 2200, '名古屋城', 'nagoya'),
+      rest('泡溫泉'), land('金澤', 'D', 2200, '兼六園石燈籠', 'kotoji'), FATE, land('富士山', 'D', 2300, '忠靈塔', 'pagoda'), land('松本', 'E', 2400, '松本城', 'matsumoto'), stop('大宮站'), land('仙台', 'E', 2500, '伊達政宗騎馬像', 'date'), TAXES, land('函館', 'E', 2600, '五稜郭塔', 'goryo'), land('札幌', 'E', 2700, '時計台', 'tokei'),
+      COP, land('橫濱', 'F', 2800, '橫濱摩天輪', 'yokohama'), LUCK, land('淺草', 'F', 3000, '雷門', 'kaminari'), FATE, stop('成田機場', 'plane'), land('新宿', 'F', 3200, '東京都廳', 'shinjuku'), TAXES, LUCK, land('銀座', 'F', 4000, '和光鐘樓', 'wako')],
+    trips: [[15, '搭上新幹線，直達新大阪站。'], [29, '想吃海鮮，前進到札幌。'], [16, '跟團去賞楓，前進到京都。']],
   },
   world: {
     name: '世界之旅', groups: { A: '東南亞', B: '亞洲', C: '南半球', D: '南歐', E: '歐洲', F: '大都會' },
-    tiles: [GO, land('曼谷', 'A', 600, '鄭王廟', 'arun'), FATE, land('峇里島', 'A', 800, '天空之門', 'bali'), land('首爾', 'B', 1000, 'N 首爾塔', 'namsan'), stop('郵輪', 'ship'), land('新加坡', 'B', 1200, '濱海灣金沙', 'sands'),
-      CELL, LUCK, land('杜拜', 'B', 1400, '哈里發塔', 'burj'), land('雪梨', 'C', 1600, '雪梨歌劇院', 'opera'), land('里約', 'C', 1800, '基督像', 'christ'), stop('機場', 'plane'), land('開普敦', 'C', 2000, '桌山', 'table'),
-      rest('度假村'), land('羅馬', 'D', 2200, '競技場', 'colosseum'), FATE, land('巴塞隆納', 'D', 2200, '聖家堂', 'sagrada'), land('雅典', 'D', 2400, '帕德嫩神殿', 'parthenon'), land('柏林', 'E', 2600, '布蘭登堡門', 'branden'), land('維也納', 'E', 2600, '普拉特摩天輪', 'riesen'),
-      COP, land('巴黎', 'E', 2800, '艾菲爾鐵塔', 'eiffel'), stop('東方快車'), LUCK, land('倫敦', 'F', 3400, '大笨鐘', 'clock'), TAXES, land('紐約', 'F', 4000, '自由女神', 'liberty')],
-    trips: [[12, '趕上班機，直達機場。'], [22, '想看鐵塔，前進到巴黎。'], [10, '跟團去看歌劇院，前進到雪梨。']],
+    tiles: [GO, land('曼谷', 'A', 600, '鄭王廟', 'arun'), FATE, land('峇里島', 'A', 700, '天空之門', 'bali'), land('新加坡', 'A', 800, '濱海灣金沙', 'sands'), stop('郵輪', 'ship'), land('阿格拉', 'B', 1000, '泰姬瑪哈陵', 'taj'), LUCK, land('首爾', 'B', 1200, 'N 首爾塔', 'namsan'), land('杜拜', 'B', 1400, '哈里發塔', 'burj'),
+      CELL, land('開羅', 'C', 1500, '金字塔', 'cairo'), FATE, land('開普敦', 'C', 1800, '桌山', 'table'), land('雪梨', 'C', 2000, '雪梨歌劇院', 'opera'), stop('機場', 'plane'), land('里約', 'C', 2000, '基督像', 'christ'), LUCK, land('雅典', 'D', 2100, '帕德嫩神殿', 'parthenon'), land('羅馬', 'D', 2200, '競技場', 'colosseum'),
+      rest('度假村'), land('威尼斯', 'D', 2200, '聖馬可鐘樓', 'venice'), FATE, land('巴塞隆納', 'D', 2300, '聖家堂', 'sagrada'), land('維也納', 'E', 2400, '普拉特摩天輪', 'riesen'), stop('東方快車'), land('柏林', 'E', 2500, '布蘭登堡門', 'branden'), TAXES, land('阿姆斯特丹', 'E', 2600, '風車村', 'amsterdam'), land('巴黎', 'E', 2700, '艾菲爾鐵塔', 'eiffel'),
+      COP, land('倫敦', 'F', 2800, '大笨鐘', 'clock'), LUCK, land('多倫多', 'F', 3000, 'CN 塔', 'toronto'), FATE, stop('太空港', 'plane'), land('舊金山', 'F', 3200, '金門大橋', 'sf'), TAXES, LUCK, land('紐約', 'F', 4000, '自由女神', 'liberty')],
+    trips: [[15, '趕上班機，直達機場。'], [29, '想看鐵塔，前進到巴黎。'], [14, '跟團去看歌劇院，前進到雪梨。']],
   },
 };
 let MAP = 'tw', TILES = MAPS.tw.tiles, GROUPS = MAPS.tw.groups;
 // 換地圖；收到不認得的代號（例如房主版本比較新）回 false
 function useMap(id) { if (!Object.hasOwn(MAPS, id)) return false; MAP = id; TILES = MAPS[id].tiles; GROUPS = MAPS[id].groups; return true; }
 const cardText = (deck, i) => { const c = CARDS[deck][i]; return c.trip == null ? c.t : MAPS[MAP].trips[c.trip][1]; };
-const JAIL = 7, START_CASH = 15000, GO_PAY = 2000, TAX = 1500, BAIL = 500, MAX_LV = 4;
+const JAIL = SIDE, START_CASH = 15000, GO_PAY = 2000, TAX = 1500, BAIL = 500, MAX_LV = 4;
 const RENT_X = [0.1, 0.35, 0.8, 1.4, 2], SET_X = 1.5; // SET_X＝同色集滿再乘
 const RENT_TOP = 8000; // 有輪數上限的局，一次最多付這麼多：集滿、飯店、物價、窮神疊起來會到五萬，踩一次就出局
 const cap = n => S.limit ? Math.min(RENT_TOP, n) : n;
@@ -135,7 +136,7 @@ function walk(p, n) {
   const d = Math.sign(n); let k = 0;
   S.step = 'moving';
   while (k < Math.abs(n)) {
-    k++; p.pos = (p.pos + d + 28) % 28;
+    k++; p.pos = (p.pos + d + SIZE) % SIZE;
     if (d > 0 && p.pos === 0) passGo(p);
     if (S.god && S.god.t === p.pos) meetGod(p);
     if (S.blocks[p.pos]) { delete S.blocks[p.pos]; say(`${p.name} 撞上${TILES[p.pos].name}的路障，停了下來。`, p.id); break; }
@@ -229,8 +230,8 @@ function useCard() {
   else if (c.cash) charge(-c.cash, -1, '依卡片', 'card');
   else if (c.each > 0) others.forEach(o => { const n = Math.min(o.cash, c.each); gain(o, -n, 'card'); gain(p, n, 'card'); });
   else if (c.each) charge(-c.each * others.length, -2, '請大家喝珍奶', 'card');
-  else if (c.go != null || c.trip != null) walk(p, ((c.go ?? MAPS[MAP].trips[c.trip][0]) - p.pos + 28) % 28);
-  else if (c.near) { let n = 1; while (TILES[(p.pos + n) % 28].k !== 'stop') n++; walk(p, n); }
+  else if (c.go != null || c.trip != null) walk(p, ((c.go ?? MAPS[MAP].trips[c.trip][0]) - p.pos + SIZE) % SIZE);
+  else if (c.near) { let n = 1; while (TILES[(p.pos + n) % SIZE].k !== 'stop') n++; walk(p, n); }
   else if (c.back) walk(p, -c.back);
   else if (c.jail) toJail(p, '酒駕被抓');
   else if (c.free) p.free++;
@@ -256,7 +257,7 @@ function finish(why) {
 // 路上同時只有一位神明；沒有的話每輪有一半機會出現在沒人的格子
 function spawnGod() {
   if (S.god || S.round < 3 || rand() < 0.5) return;
-  const k = Object.keys(GODS)[Math.floor(rand() * 4)], free = TILES.map((x, i) => i).filter(i => i % 7 && !S.blocks[i] && !S.ps.some(p => !p.out && p.pos === i));
+  const k = Object.keys(GODS)[Math.floor(rand() * 4)], free = TILES.map((x, i) => i).filter(i => i % SIDE && !S.blocks[i] && !S.ps.some(p => !p.out && p.pos === i));
   S.god = { k, t: free[Math.floor(rand() * free.length)] };
   say(`${GODS[k].name}出現在${TILES[S.god.t].name}！`);
 }
@@ -279,11 +280,11 @@ const ACTS = {
   use(p, n) {
     const i = n % 10, x = Math.floor(n / 10), at = p.tools.indexOf(i), o = S.own[x], here = S.own[p.pos];
     if (S.used || !(n >= 0) || at < 0) return;
-    const ok = [() => x < 28 && !S.blocks[x] && !S.ps.some(q => !q.out && q.pos === x), () => o && o.by !== p.id && o.lv > 0, () => here && here.by !== p.id && p.cash >= landWorth(p.pos), () => true,
+    const ok = [() => x < SIZE && !S.blocks[x] && !S.ps.some(q => !q.out && q.pos === x), () => o && o.by !== p.id && o.lv > 0, () => here && here.by !== p.id && p.cash >= landWorth(p.pos), () => true,
       () => S.ps[x] && x !== p.id && !S.ps[x].out && !S.ps[x].jail, () => x >= 1 && x <= 12 && !p.jail][i];
     if (!ok()) return;
     S.used = true; p.tools.splice(at, 1);
-    effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % 28][i], i === 4 ? x : -1);
+    effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % SIZE][i], i === 4 ? x : -1);
     if (i === 0) { S.blocks[x] = true; say(`${p.name} 在${TILES[x].name}放了路障。`, p.id); }
     if (i === 1) { o.lv = Math.max(0, o.lv - 2); say(`${p.name} 派怪獸踩爛了 ${S.ps[o.by].name} 在${TILES[x].name}的房子。`, p.id); }
     if (i === 2) { const was = S.ps[here.by], cost = landWorth(p.pos); gain(p, -cost, 'estate'); gain(was, cost, 'sale'); here.by = p.id; say(`${p.name} 用購地卡，花 ${money(cost)} 買下 ${was.name} 的${TILES[p.pos].name}。`, p.id); }
@@ -393,9 +394,9 @@ function aiTool(p) {
   if (has(3) && p.cash < 0.6 * alive().reduce((s, o) => s + o.cash, 0) / alive().length) return use(3);
   if (has(1)) { const t = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== p.id && S.own[t].lv >= 3).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(1, t); }
   if (has(4) && !lead.jail && vacant() > 3) return use(4, lead.id);
-  if (has(0)) { const t = ownedBy(p.id).filter(t => rentOf(t) >= 800 && !S.blocks[t] && !S.ps.some(q => !q.out && q.pos === t) && foes.some(o => (t - o.pos + 28) % 28 <= 12)).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(0, t); }
+  if (has(0)) { const t = ownedBy(p.id).filter(t => rentOf(t) >= 800 && !S.blocks[t] && !S.ps.some(q => !q.out && q.pos === t) && foes.some(o => (t - o.pos + SIZE) % SIZE <= 12)).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(0, t); }
   if (has(5) && !p.jail) { // 挑最好的落點：能集滿的地＞空地＞自己能蓋的地
-    const score = n => { const t = (p.pos + n) % 28, x = TILES[t], o = S.own[t]; return !x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000; };
+    const score = n => { const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return !x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000; };
     const n = Array.from({ length: 12 }, (_, i) => i + 1).sort((a, b) => score(b) - score(a))[0]; if (score(n) > 2) return use(5, n);
   }
   return false;
@@ -430,4 +431,4 @@ function tick(force) {
   if (AUTO[S.step]) AUTO[S.step]();
   else if (force || !actor().human) aiMove();
 }
-if (typeof module !== 'undefined') module.exports = { MAPS, useMap, cardText, get TILES() { return TILES; }, CARDS, act, tick, newGame, rentOf, worth, inflation, canRaise, landWorth, needsTick, get S() { return S; }, set S(v) { S = v; }, set rand(f) { rand = f; } };
+if (typeof module !== 'undefined') module.exports = { SIDE, SIZE, MAPS, useMap, cardText, get TILES() { return TILES; }, CARDS, act, tick, newGame, rentOf, worth, inflation, canRaise, landWorth, needsTick, get S() { return S; }, set S(v) { S = v; }, set rand(f) { rand = f; } };
