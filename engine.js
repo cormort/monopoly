@@ -369,10 +369,11 @@ function aiManage(p) {
   if (back != null) return act(p.id, 'redeem', back);
   const up = S.built || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && fullSet(t) && canBuild(t) && p.cash - TILES[t].cost > 2000).sort((a, b) => S.own[a].lv - S.own[b].lv || TILES[b].price - TILES[a].price)[0];
   if (up != null) return act(p.id, 'up', up);
-  // 只差一塊就集滿：出價買
+  // 只差一塊就集滿：先出 1.5 倍，被拒絕過就加到 2 倍
+  const bid = t => (S.refused[t] ? 2 : 1);
   const want = S.offered ? null : mine.filter(t => TILES[t].g && holds(p.id, t) === groupOf(t).length - 1).map(t => groupOf(t).find(x => !isMine(p, x)))
-    .find(t => S.own[t] && !S.own[t].pawn && p.cash - landWorth(t) * 1.5 > 2500 && !(S.round - S.refused[t] < 5));
-  if (want != null) return act(p.id, 'offer', want + 100);
+    .find(t => S.own[t] && !S.own[t].pawn && p.cash + p.save - landWorth(t) * OFFER_X[bid(t)] > 2500 && !(S.round - S.refused[t] < 5));
+  if (want != null) { const cost = landWorth(want) * OFFER_X[bid(want)]; return p.cash < cost ? act(p.id, 'take', Math.ceil(cost - p.cash)) : act(p.id, 'offer', want + 100 * bid(want)); }
   if (p.cash > keep + 2000) return act(p.id, 'save', p.cash - keep);
   if (!p.loan && !p.save && p.cash < 1500 && vacant() > 6) return act(p.id, 'borrow', 4000);
   return false;

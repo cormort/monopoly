@@ -65,6 +65,9 @@ s = start(); s.god = { k: 'bad', t: 2 }; s.ps[0].tools = [1]; dice(1, 2); E.act(
 s = start(); s.god = { k: 'luck', t: 2 }; s.own[3] = { by: 0, lv: 0 }; dice(1, 2); E.act(0, 'roll'); E.tick(); E.act(0, 'build'); assert.equal(s.own[3].lv, 2); assert.equal(s.ps[0].cash, 14600); assert.equal(s.ps[0].tools.length, 1);
 // 每塊地都有景點名稱，模型也真的在 board.glb 裡
 { const b = require('fs').readFileSync(__dirname + '/models/board.glb'), names = new Set(JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).nodes.map(n => n.name)); for (const m of Object.values(E.MAPS)) for (const x of m.tiles) if (x.k === 'land') assert(x.sight && names.has(x.mark), `${x.name} 缺景點模型 ${x.mark}`); }
+// 電腦想集滿同色：先出 1.5 倍，被拒絕後隔幾輪加到 2 倍，現金不夠會先領存款
+s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 3: { by: 1, lv: 0 } }; s.ps[0].cash = 4500; E.tick(); assert.equal(s.offer.price, 1200);
+s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 3: { by: 1, lv: 0 } }; s.refused = { 3: 2 }; s.ps[0].cash = 1300; s.ps[0].save = 4000; E.tick(); assert.equal(s.ps[0].cash, 1600); E.tick(); assert.equal(s.offer.price, 1600); E.tick(); assert.equal(s.own[3].by, 0);
 // 不管誰先走，每一輪大家都剛好走一次（不然先走的人會多一回合）
 for (let first = 0; first < 3; first++) { s = start(); s.turn = s.first = first; s.limit = 2; const n = [0, 0, 0]; while (s.phase === 'play') { n[s.turn]++; s.step = 'next'; E.tick(); } assert.deepEqual(n, [2, 2, 2], `${first} 號先走`); }
 // 物價上漲
