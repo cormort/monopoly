@@ -111,6 +111,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
    <div id="room" hidden><div id="qr" role="img" aria-label="加入房間的 QR code"></div><div><div>房間代碼</div><div id="code"></div></div>
     <p class="full" id="who"></p><div class="full pick"><button id="copy">複製邀請連結</button><button id="leave">離開房間</button></div></div>
    <p class="err" id="err" role="alert"></p>
+   <button class="go" id="resume" hidden></button>
    <button class="go" id="go-btn">開始遊戲</button>
    <div id="multi"><button id="host" style="width:100%">開房間找朋友玩</button><button id="host-tv" style="width:100%;margin-top:8px">這台當大螢幕，大家用手機玩</button>
     <form class="row" id="join" style="margin-top:8px"><input id="room-in" maxlength="4" placeholder="輸入 4 碼房間代碼" aria-label="房間代碼" autocomplete="off" autocapitalize="characters"><button>加入</button></form>
@@ -126,7 +127,8 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
     <li>第 4 輪起路上會出現神明，經過就跟著你 4 回合。財神讓過路費打對折，福神蓋房子多送一棟；窮神讓過路費變兩倍，衰神讓你不能買地蓋房。</li>
     <li>擲出同點可以再擲一次，連續三次同點要進看守所。</li>
     <li>第 11 輪起，每 5 輪過路費漲一次，車站不漲。玩 10 輪或 20 輪時，一次最多付 8,000 元；選「剩一人」就沒有上限。</li>
-    <li>錢不夠付時要籌錢，全部賣光還不夠就破產。時間到，淨資產最多的人贏。</li></ul></details>
+    <li>錢不夠付時要籌錢，全部賣光還不夠就破產。時間到，淨資產最多的人贏。</li>
+    <li>遊戲會自動存在這台裝置（多人時是房主那台）。不小心關掉或重新整理，回來按「繼續上一局」就好。</li></ul></details>
   </div>
   <div id="play" hidden>
    <div id="say"><b id="title" aria-live="polite"></b><p id="sub"></p><div id="acts"></div></div>

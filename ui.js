@@ -49,8 +49,21 @@ function schedule() {
   if (needsTick() || auto) timer = setTimeout(() => { tick(auto); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900) + (speed && freshFx() && (fxOn || NET.conns.size) ? 2800 / speed : 0));
   else if (NET.conns.size) timer = setTimeout(() => { idleAuto = { id: S.id, turn: S.turn, seat: actor().id }; say(`${actor().name} 太久沒動作，這回合由電腦代走。`); tick(true); changed(); }, IDLE);
 }
-const away = () => tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完
-function changed() { if (NET.role !== 'client') ME = tv() || TEST ? -1 : 0; schedule(); netSync(); render(); }
+const away = () => !!S.wait || tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完
+function changed() { if (NET.role !== 'client') ME = tv() || TEST ? -1 : 0; keep(); schedule(); netSync(); render(); }
+// 每一步都存在這台裝置，重新整理或關掉後可以繼續；只有單機或房主存，玩完就清掉
+function keep() {
+  if (TEST || NET.role === 'client' || S.phase === 'lobby') return;
+  save('game', S.phase === 'play' ? JSON.stringify({ S, code: NET.role === 'host' ? NET.code : '', tv: tv() }) : '');
+}
+function lastGame() { try { const g = JSON.parse(load('game', '')); return !TEST && g.S.phase === 'play' && Object.hasOwn(MAPS, g.S.map) ? g : null; } catch (e) { return null; } }
+function resume(g) {
+  S = g.S; useMap(S.map); Object.assign(L, { count: S.ps.length, limit: S.limit, map: S.map });
+  S.ps.forEach(p => { if (p.pin) p.human = false; });
+  S.wait = missing().length > 0; // 多人：先停下來等大家連回來，不讓電腦搶著代打
+  changed();
+}
+const missing = () => S.ps.filter(p => p.pin && !p.human && !p.out);
 function send(a, t) {
   if (NET.role === 'client') { if (NET.conn && NET.conn.open) NET.conn.send({ k: 'act', a, t }); return; }
   if (act(ME, a, t)) { if (idleAuto && idleAuto.seat === ME) idleAuto = null; changed(); }
@@ -84,19 +97,20 @@ function netReset(msg) {
   ME = 0; S = { phase: 'lobby' }; clearTimeout(timer); $('qr').innerHTML = '';
   error(msg); render();
 }
-async function netHost(big) {
+async function netHost(big, game) { // game＝要繼續的上一局：沿用原本的房間代碼，大家按「加入」就能回來
+  const old = game && game.code;
   clearTimeout(rejoinTimer); rejoinTimer = 0;
   NET.busy = true; L.tv = big; error(); render();
   let Peer; try { Peer = await loadPeer(); } catch (e) { return netReset('載入連線元件失敗，請檢查網路'); }
   const open = left => {
-    NET.code = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+    NET.code = old && left ? old : Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
     const peer = NET.peer = new Peer(PREFIX + NET.code);
-    peer.on('open', () => { Object.assign(NET, { busy: false, role: 'host' }); error(); changed(); makeQr(); });
+    peer.on('open', () => { Object.assign(NET, { busy: false, role: 'host' }); error(); if (game) { resume(game); game = null; } else changed(); makeQr(); });
     peer.on('connection', onConnect);
     peer.on('disconnected', () => { if (NET.peer === peer && !peer.destroyed) peer.reconnect(); });
     peer.on('error', e => {
       if (NET.peer !== peer) return;
-      if (e.type === 'unavailable-id' && left > 0) { peer.destroy(); return open(left - 1); }
+      if (e.type === 'unavailable-id' && left > 0) { peer.destroy(); return old ? setTimeout(() => { if (NET.peer === peer) open(left - 1); }, 2000) : open(left - 1); } // 剛重新整理時，舊代碼要等一下才會釋出
       if (NET.role === 'host') return error('連線伺服器出了問題，新玩家可能暫時加不進來');
       netReset('建立房間失敗：' + e.type);
     });
@@ -128,6 +142,7 @@ function onConnect(conn) {
         NET.conns.forEach((s, c) => { if (s === seat) { NET.conns.delete(c); c.close(); } });
         if (!S.ps[seat].human) { S.ps[seat].human = true; if (S.phase === 'play') say(`${S.ps[seat].name} 回來了。`); }
         if (idleAuto && idleAuto.seat === seat) idleAuto = null;
+        if (S.wait && !missing().length) S.wait = false;
       } else {
         seat = null;
         needPin = !!conn.pin || S.ps.some((p, i) => p.pin && !online(i));
@@ -199,7 +214,7 @@ async function netJoin(code, left = 2, pin = '') {
     conn.on('data', m => {
       NET.lastSeen = Date.now();
       if (!m || typeof m !== 'object') return;
-      if (m.k === 'bye') return netReset('房主關閉了房間');
+      if (m.k === 'bye') return netReset('房主關閉了房間。如果房主回來繼續這局，按「加入」就能回到座位');
       if (m.k === 'needPin') { why = String(m.msg); askPin = true; return; }
       if (m.k === 'full') { why = String(m.msg); return; }
       if (m.k !== 'state' || !m.S || !m.L || !Number.isInteger(m.seat)) return;
@@ -261,7 +276,8 @@ $('host').onclick = () => netHost(false); $('host-tv').onclick = () => netHost(t
 $('join').onsubmit = e => { e.preventDefault(); const v = $('room-in').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length === 4) netJoin(v, 2, NET.needPin === v ? $('pin-in').value.replace(/\D/g, '').slice(0, 4) : ''); else error('房間代碼是 4 個英數字'); };
 $('pin-form').onsubmit = e => { e.preventDefault(); const code = $('room-in').value.toUpperCase().replace(/[^A-Z0-9]/g, '') || NET.needPin, pin = $('pin-in').value.replace(/\D/g, '').slice(0, 4); if (code.length !== 4) return error('房間代碼是 4 個英數字'); if (pin.length !== 4) return error('重連數字是 4 個數字'); netJoin(code, 2, pin); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(link()); $('copy').textContent = '已複製'; } catch (e) { prompt('複製這個連結', link()); } setTimeout(() => { $('copy').textContent = '複製邀請連結'; }, 2000); };
-$('go-btn').onclick = start;
+$('go-btn').onclick = () => lastGame() ? ask('要開新的一局嗎？', '上一局還沒玩完，開新局後就不能繼續了。', '開新局', start) : start();
+$('resume').onclick = () => { const g = lastGame(); if (!g) return; if (g.code) netHost(g.tv, g); else resume(g); };
 function start() {
   const names = lobbyNames(), bots = ['阿福', '小珍', '阿海', '美玉', '大樹', '天天'], uid = {}; let b = 0;
   NET.conns.forEach((s, c) => { uid[s] = c.uid; });
@@ -287,6 +303,8 @@ function renderLobby() {
   if (!$('pin-form').hidden && !$('pin-in').value && lastRoom === NET.needPin) $('pin-in').value = load('lastPin', '');
   const names = host ? lobbyNames() : L.names;
   $('who').textContent = NET.role ? `${names.some(Boolean) ? `已入座：${names.filter(Boolean).join('、')}。` : '還沒有人加入。'}${client ? '等房主開始遊戲。' : tv() ? '用手機掃 QR code 加入，到齊後按「開始遊戲」。' : '朋友掃 QR code 或輸入代碼就能加入。'}` : '';
+  const g = NET.role ? null : lastGame(); $('resume').hidden = !g; $('resume').disabled = NET.busy;
+  if (g) $('resume').textContent = `繼續上一局（${MAPS[g.S.map].name}・第 ${+g.S.round} 輪${g.code ? '・多人' : ''}）`;
   $('go-btn').hidden = client; $('go-btn').disabled = NET.busy || (tv() && !NET.conns.size);
   $('go-btn').textContent = TEST ? '開始測試' : host ? '開始遊戲' : '自己跟電腦玩';
 }
@@ -296,12 +314,13 @@ View.onTile = t => { if (S.phase !== 'lobby') openSheet('deed', t); };
 View.onHop = t => beep([420 + t * 13, 0, .05]);
 View.ready = () => { $('loading').hidden = true; View.sync(S, ME); };
 View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
-$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a); };
-function backToLobby() { if (NET.role === 'client') return netReset(''); S = { phase: 'lobby' }; changed(); }
+$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a); };
+function backToLobby() { if (NET.role === 'client') return netReset(''); if (!TEST) save('game', ''); S = { phase: 'lobby' }; changed(); }
 
 // 現在輪到誰、發生什麼事、可以按什麼
 function status() {
   const p = cur(), mine = actor().id === ME, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off) => `<button data-a="${a}" class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
+  if (S.wait) return ['等玩家連回來', NET.role === 'client' ? '房主在等其他人回來，到齊就會繼續。' : `還沒回來：${missing().map(p => esc(p.name)).join('、')}。請他們在手機上按「加入」，房間代碼是 ${NET.code}。`, NET.role === 'client' || !S.ps.some(p => p.human) ? '' : b('nowait', '不等了，先由電腦代打', 1)];
   if (away()) return ['等玩家連回來', '所有手機都斷線了，遊戲先暫停。重新打開手機上的遊戲就會繼續。', ''];
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
   const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '';

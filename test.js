@@ -118,4 +118,6 @@ E.rand = Math.random;
 for (const map of Object.keys(E.MAPS)) for (const n of map === 'tw' ? [2, 3, 4, 6] : [4]) { E.useMap(map); const R = [];
   let open = 0; const N = 150; let offers = 0, loans = 0; for (let g = 0; g < N; g++) { s = start(n, false); let k = 0; while (s.phase === 'play' && k++ < 60000) { E.tick(); s.ps.forEach(p => assert(p.cash >= 0 && p.save >= 0 && p.loan >= 0 && Number.isInteger(p.cash + p.save + p.loan), JSON.stringify(p))); } if (s.phase === 'play') open++; if (s.log.some(l => /成交/.test(l.text))) offers++; if (s.log.some(l => /借了/.test(l.text))) loans++; R.push(s.round); }
   assert.equal(open, 0); R.sort((a, b) => a - b); console.log(`${E.MAPS[map].name} ${n} 人：輪數中位 ${R[N / 2]}，九成在 ${R[N * .9]} 輪內，沒分出勝負 ${open}/${N}；最後 120 則紀錄裡有成交的 ${offers} 局、有貸款的 ${loans} 局`); }
+// 存檔再讀回來，遊戲照樣能玩到結束
+E.useMap('tw'); s = start(4, false); for (let k = 0; E.S.phase === 'play' && k < 60000; k++) { E.S = JSON.parse(JSON.stringify(E.S)); E.tick(); } assert.equal(E.S.phase, 'end');
 console.log('ok');
