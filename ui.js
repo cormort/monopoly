@@ -17,11 +17,11 @@ let myId = load('id', ''); if (!myId) { myId = Math.random().toString(36).slice(
 let muted = load('mute', '') === '1', music = load('bgm', '1') === '1', ac, blocked = false;
 // iPad／iPhone 的靜音模式會把網頁音效關掉；標明這是「播放」就不受影響（Safari 16.4 起）
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-// 配樂：Gemini 生成，每張地圖一首（頭尾已經接好，直接循環）
+// 配樂：Gemini 生成；沒有專屬曲目的地圖沿用世界之旅（頭尾已經接好，直接循環）
 const bgm = new Audio(); bgm.loop = true; bgm.volume = 0.32; bgm.preload = 'none';
 function playMusic() {
   const on = music && !TEST && (S.phase !== 'lobby' || tv()) && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
-    src = `audio/${MAP}.mp3`;
+    src = `audio/${MAPS[MAP].music || MAP}.mp3`;
   if (!bgm.src.endsWith(src)) bgm.src = src;
   bgm.volume = tv() ? 0.85 : 0.32; // 接電視要大聲一點
   const told = b => { if (b !== blocked) { blocked = b; labels(); } };

@@ -10,7 +10,9 @@ for (const [id, m] of Object.entries(E.MAPS)) {
   assert.deepEqual([0, 10, 20, 30].map(i => m.tiles[i].k), ['go', 'jail', 'rest', 'arrest']);
   if (id === 'tw') { const names = new Set(m.tiles.filter(x => x.k === 'land').map(x => x.name)); for (const c of ['臺北', '新北', '桃園', '臺中', '臺南', '高雄', '基隆', '新竹市', '嘉義市', '新竹縣', '苗栗', '彰化', '南投', '雲林', '嘉義縣', '屏東', '宜蘭', '花蓮', '臺東', '澎湖', '金門', '連江']) assert(names.has(c), `台灣地圖缺 ${c}`); }
   m.trips.forEach(([i, txt]) => assert(txt.includes(m.tiles[i].name), txt)); // 卡片說去哪就真的到哪
+  assert.equal(Object.keys(m.groups).length, 6, id);
   for (const g of 'ABCDEF') assert(m.groups[g] && m.tiles.some(x => x.g === g));
+  assert.deepEqual('ABCDEF'.split('').map(g => m.tiles.filter(x => x.g === g).length), [3, 3, 4, 4, 4, 4], id);
   for (const d of ['luck', 'fate']) E.CARDS[d].forEach((_, i) => assert(E.cardText(d, i)));
 }
 assert(!E.useMap('mars') && !E.useMap('constructor')); E.useMap('tw');

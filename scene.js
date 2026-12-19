@@ -11,6 +11,8 @@ const LOOK = {
   tw: { sea: '#1592a0', ground: '#7cc46a', slab: '#0d5a62', props: [['mount1', -.75, -.75, .78], ['mount2', .6, -.9, .72, 1]], tree: 'tree', n: 16 },
   jp: { sea: '#4a7fc4', ground: '#a9cf7c', slab: '#2d3a6b', props: [['fuji', -.25, -.72, .72], ['tokyo', 1.25, -.55, .62]], tree: 'sakura', n: 16 },
   world: { sea: '#2b6fb0', ground: '#8fce8a', slab: '#5b3a78', props: [['globe', 0, -.6, .95]], tree: 'palm', n: 12 },
+  cn: { sea: '#23798b', ground: '#79ad5d', slab: '#7a3d31', props: [['mount1', -.78, -.78, .78], ['mount2', .62, -.9, .7, 1]], tree: 'tree', n: 16 },
+  us: { sea: '#2d6f9f', ground: '#94b16d', slab: '#48526c', props: [['mount1', -.72, -.8, .78], ['mount2', .7, -.83, .69, 1]], tree: 'tree', n: 14 },
 };
 
 // 角落 1.6 見方，其他格 1×1.6；整圈依 SIDE 自動放大（10 格邊＝40 格、12.2 見方）
