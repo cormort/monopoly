@@ -249,8 +249,8 @@ function status() {
   if (!mine) return [`輪到${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, ''];
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
   if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲骰子', 1)];
-  if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(inflation() * rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
-  if (S.step === 'build') { const o = S.own[p.pos]; return [`${x.name}要${o.lv === MAX_LV - 1 ? '蓋飯店' : '加蓋房子'}嗎？`, `費用 ${money(x.cost)}，過路費 ${money(rentOf(p.pos))} → ${money(inflation() * rentAt(p.pos, o.lv + 1, fullSet(p.pos), 0))}。`, b('build', '蓋', 1) + b('pass', '先不要')]; }
+  if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
+  if (S.step === 'build') { const o = S.own[p.pos]; return [`${x.name}要${o.lv === MAX_LV - 1 ? '蓋飯店' : '加蓋房子'}嗎？`, `費用 ${money(x.cost)}，過路費 ${money(rentOf(p.pos))} → ${money(rentAt(p.pos, o.lv + 1, fullSet(p.pos), 0))}。`, b('build', '蓋', 1) + b('pass', '先不要')]; }
   if (S.step === 'debt') return [`還差 ${money(S.debt.amt - p.cash)}`, `要付 ${money(S.debt.amt)}。領存款、貸款、典當或賣地都可以，籌到就自動付清。`, b('raise', '處理地產', 1) + b('bank', '去銀行')];
   return [S.step === 'moving' ? '前進中' : '', news, ''];
 }
@@ -333,9 +333,9 @@ const SHEETS = {
   deed(t) {
     const x = TILES[t], o = S.own[t];
     if (!x.price) return head(x.name) + `<p>${{ go: `經過或停在這裡領 ${money(GO_PAY)}，同時結算存款和貸款利息。`, jail: '路過沒事。被關時要擲出同點、付保釋金或用交保卡才能離開。', rest: '停在這裡可以拿一張道具卡。', arrest: '停在這裡會被送進看守所。', tax: `停在這裡要繳 ${money(TAX)}。`, luck: '停在這裡抽一張機會卡。', fate: '停在這裡抽一張命運卡。' }[x.k]}</p></div>`;
-    const full = !!o && !!x.g && fullSet(t), n = o ? ownedBy(o.by).filter(y => TILES[y].k === 'stop').length : 0, mult = inflation();
-    const rows = x.k === 'stop' ? [1, 2, 3].map(k => [`擁有 ${k} 個車站`, rentAt(t, 0, 0, k) * mult, o && n === k]) : LV_NAME.map((nm, lv) => [nm, rentAt(t, lv, full, 0) * mult, o && o.lv === lv]);
-    return head(x.name, gcol(t)) + (x.sight ? `<p>景點：${x.sight}</p>` : '') + `<p>${x.g ? `${GROUPS[x.g]}・` : ''}地價 ${money(x.price)}${x.cost ? `・蓋一棟 ${money(x.cost)}` : ''}</p><p>${o ? `地主：${esc(S.ps[o.by].name)}${full ? '（集滿同色，過路費加倍）' : ''}${o.pawn ? '（典當中，不收過路費）' : ''}` : '還沒有人買'}</p>
+    const full = !!o && !!x.g && fullSet(t), n = o ? ownedBy(o.by).filter(y => TILES[y].k === 'stop').length : 0;
+    const rows = x.k === 'stop' ? [1, 2, 3].map(k => [`擁有 ${k} 個車站`, rentAt(t, 0, 0, k), o && n === k]) : LV_NAME.map((nm, lv) => [nm, rentAt(t, lv, full, 0), o && o.lv === lv]);
+    return head(x.name, gcol(t)) + (x.sight ? `<p>景點：${x.sight}</p>` : '') + `<p>${x.g ? `${GROUPS[x.g]}・` : ''}地價 ${money(x.price)}${x.cost ? `・蓋一棟 ${money(x.cost)}` : ''}</p><p>${o ? `地主：${esc(S.ps[o.by].name)}${full ? '（集滿同色，過路費多五成）' : ''}${o.pawn ? '（典當中，不收過路費）' : ''}` : '還沒有人買'}</p>
       <table>${rows.map(([a, b, now]) => `<tr class="${now ? 'now' : ''}"><td>${a}${now ? '（目前）' : ''}</td><td>${money(b)}</td></tr>`).join('')}</table>${o ? `<div class="lot" style="border:0;--g:transparent"><div class="ops">${lotOps(t)}</div></div>` : ''}</div>`;
   },
   log() { return head('紀錄') + `<div class="log">${logHtml([...S.log].reverse())}</div></div>`; },

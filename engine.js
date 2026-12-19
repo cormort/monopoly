@@ -36,7 +36,10 @@ let MAP = 'tw', TILES = MAPS.tw.tiles, GROUPS = MAPS.tw.groups;
 function useMap(id) { if (!Object.hasOwn(MAPS, id)) return false; MAP = id; TILES = MAPS[id].tiles; GROUPS = MAPS[id].groups; return true; }
 const cardText = (deck, i) => { const c = CARDS[deck][i]; return c.trip == null ? c.t : MAPS[MAP].trips[c.trip][1]; };
 const JAIL = 7, START_CASH = 15000, GO_PAY = 2000, TAX = 1500, BAIL = 500, MAX_LV = 4;
-const RENT_X = [0.1, 0.4, 1, 1.8, 2.6]; // 過路費＝地價的幾倍，依房子數；4＝飯店
+const RENT_X = [0.1, 0.35, 0.8, 1.4, 2], SET_X = 1.5; // SET_X＝同色集滿再乘
+const RENT_TOP = 12000; // 有輪數上限的局，一次最多付這麼多：集滿、飯店、物價、窮神疊起來會到五萬，踩一次就出局
+const cap = n => S.limit ? Math.min(RENT_TOP, n) : n;
+// 過路費＝地價的幾倍，依房子數；4＝飯店
 const LV_NAME = ['空地', '1 棟房子', '2 棟房子', '3 棟房子', '飯店'];
 // 銀行：存款和貸款都在經過起點時算利息。現金才能買地，所以存太多會錯過好地
 const SAVE_MAX = 1000; // 每次利息上限；不設的話複利會滾到沒人破產，局面永遠收不掉
@@ -103,10 +106,11 @@ const worth = i => S.ps[i].cash + S.ps[i].save - S.ps[i].loan + ownedBy(i).reduc
 // 最多還能籌到多少：存款＋還能借的＋拆房子、賣地
 const canRaise = i => S.ps[i].save + credit(S.ps[i]) + ownedBy(i).reduce((s, t) => s + resale(t) + S.own[t].lv * (TILES[t].cost || 0) / 2, 0);
 const canBuild = t => { const o = S.own[t], x = TILES[t]; return !!x.cost && o.lv < MAX_LV && !o.pawn; };
-function rentAt(t, lv, full, stops) { return TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) : Math.round(TILES[t].price * RENT_X[lv] / 10) * 10 * (full ? 2 : 1); }
 // 第 11 輪起每 5 輪漲一次（+50%），不然錢一直變多，玩到剩一人會拖上百輪
 const inflation = () => 1 + 0.5 * Math.max(0, Math.floor((S.round - 6) / 5));
-const rentOf = t => S.own[t].pawn ? 0 : inflation() * rentAt(t, S.own[t].lv, fullSet(t), ownedBy(S.own[t].by).filter(x => TILES[x].k === 'stop').length);
+// 踩到要付多少（含集滿、物價與上限，取到十位數）
+function rentAt(t, lv, full, stops) { return cap(Math.round((TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) : TILES[t].price * RENT_X[lv] * (full ? SET_X : 1)) * inflation() / 10) * 10); }
+const rentOf = t => S.own[t].pawn ? 0 : rentAt(t, S.own[t].lv, fullSet(t), ownedBy(S.own[t].by).filter(x => TILES[x].k === 'stop').length);
 
 // list: [{ name, human }]；limit: 幾輪後結算，0＝玩到只剩一人
 function newGame(list, limit, map = MAP) {
@@ -158,7 +162,7 @@ function toJail(p, why) {
 function charge(amt, to, why, cat) {
   const p = cur();
   if (cat === 'rentOut' && hasGod(p, 'rich')) { amt = Math.round(amt / 2); why = `靠財神打對折，${why}`; }
-  if (cat === 'rentOut' && hasGod(p, 'poor')) { amt *= 2; why = `被窮神害得付兩倍，${why}`; }
+  if (cat === 'rentOut' && hasGod(p, 'poor')) { amt = cap(amt * 2); why = `被窮神害得付兩倍，${why}`; }
   if (cat === 'rentOut' && p.pass && amt >= PASS_MIN) { p.pass--; S.step = 'next'; return say(`${p.name} ${why}，用掉免付過路費卡，省下 ${money(amt)}。`, p.id); }
   say(`${p.name} ${why}，要付 ${money(amt)}。`, p.id);
   S.debt = { amt, to, cat };
@@ -309,7 +313,7 @@ const ACTS = {
   buy(p) {
     const x = TILES[p.pos];
     gain(p, -x.price, 'estate'); S.own[p.pos] = { by: p.id, lv: 0, pawn: false }; S.step = 'next';
-    say(`${p.name} 花 ${money(x.price)} 買下${x.name}${fullSet(p.pos) ? `，集滿${GROUPS[x.g]}，過路費加倍` : ''}。`, p.id);
+    say(`${p.name} 花 ${money(x.price)} 買下${x.name}${fullSet(p.pos) ? `，集滿${GROUPS[x.g]}，過路費多五成` : ''}。`, p.id);
   },
   build(p) { addHouse(p, p.pos); S.step = 'next'; },
   pass(p) { S.step = 'next'; },
@@ -330,7 +334,7 @@ const ACTS = {
   yes(p) {
     const { t, from, price } = S.offer, b = S.ps[from];
     gain(b, -price, 'estate'); gain(p, price, 'sale'); S.own[t].by = from; S.offer = null; S.step = 'roll';
-    say(`成交！${TILES[t].name}換 ${b.name} 當地主${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費加倍` : ''}。`, from);
+    say(`成交！${TILES[t].name}換 ${b.name} 當地主${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費多五成` : ''}。`, from);
   },
   no(p) { S.refused[S.offer.t] = S.round; say(`${p.name} 不賣${TILES[S.offer.t].name}。`, p.id); S.offer = null; S.step = 'roll'; },
   // ── 現金管理 ──

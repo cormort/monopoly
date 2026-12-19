@@ -17,7 +17,7 @@ assert(!E.useMap('mars') && !E.useMap('constructor')); E.useMap('tw');
 s = start(); dice(1, 2); assert(!E.act(1, 'roll'), '沒輪到不能擲'); E.act(0, 'roll'); run(); assert.equal(s.step, 'buy'); E.act(0, 'buy');
 assert.equal(s.own[3].by, 0); assert.equal(s.ps[0].cash, 14200); run(); assert.equal(s.turn, 1);
 dice(2, 1); E.act(1, 'roll'); run(); assert.equal(s.ps[1].cash, 14920); assert.equal(s.ps[0].cash, 14280);
-s.own[1] = { by: 0, lv: 0 }; assert.equal(E.rentOf(3), 160);
+s.own[1] = { by: 0, lv: 0 }; assert.equal(E.rentOf(3), 120);
 // 經過起點領錢；停在自己的地可以蓋
 s = start(); s.ps[0].pos = 27; s.own[2 + 1] = { by: 0, lv: 0 }; dice(1, 3); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 17000); assert.equal(s.step, 'build'); E.act(0, 'build'); assert.equal(s.own[3].lv, 1);
 // 同點再擲；三次同點進看守所
@@ -27,14 +27,14 @@ s.doubles = 2; dice(1, 1); E.act(0, 'roll'); assert.equal(s.ps[0].jail, 1); asse
 s.turn = 0; s.step = 'roll'; dice(3, 3); E.act(0, 'roll'); assert.equal(s.ps[0].jail, 0); assert(!s.again);
 s = start(); Object.assign(s.ps[0], { pos: 7, jail: 3 }); dice(1, 2); E.act(0, 'roll'); assert.equal(s.ps[0].cash, 14500); assert.equal(s.ps[0].pos, 10);
 // 欠錢要籌；籌到夠就自動付清，帳也對得上
-s = start(); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 0, lv: 2 }; Object.assign(s.ps[0], { pos: 24, cash: 9000 }); dice(1, 2); E.act(0, 'roll'); run();
-assert.equal(s.step, 'debt'); assert.equal(s.debt.amt, 10400); E.act(0, 'down', 27); E.act(0, 'roll'); assert.equal(s.ps[0].cash, 9000, '不能動別人的、也不能先擲骰'); E.act(0, 'down', 25); assert.equal(s.ps[0].cash, 9850); E.act(0, 'down', 25); assert.equal(s.step, 'next'); assert.equal(s.ps[0].cash, 300); assert.equal(s.ps[1].cash, 25400);
-assert.equal(s.ps[0].book.rentOut, -10400); assert.equal(s.ps[1].book.rentIn, 10400); assert.equal(s.ps[0].book.sale, 1700);
+s = start(); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 0, lv: 2 }; Object.assign(s.ps[0], { pos: 24, cash: 6600 }); dice(1, 2); E.act(0, 'roll'); run();
+assert.equal(s.step, 'debt'); assert.equal(s.debt.amt, 8000); E.act(0, 'down', 27); E.act(0, 'roll'); assert.equal(s.ps[0].cash, 6600, '不能動別人的、也不能先擲骰'); E.act(0, 'down', 25); assert.equal(s.ps[0].cash, 7450); E.act(0, 'down', 25); assert.equal(s.step, 'next'); assert.equal(s.ps[0].cash, 300); assert.equal(s.ps[1].cash, 23000);
+assert.equal(s.ps[0].book.rentOut, -8000); assert.equal(s.ps[1].book.rentIn, 8000); assert.equal(s.ps[0].book.sale, 1700);
 // 存款、貸款也能拿來付
 s = start(); s.own[27] = { by: 1, lv: 4 }; Object.assign(s.ps[0], { pos: 24, cash: 1000, save: 5000 }); dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.step, 'debt'); E.act(0, 'take', 5000); E.act(0, 'borrow', 9000); assert.equal(s.ps[0].cash, 6000, '超過額度不能借'); E.act(0, 'borrow', 5000); assert.equal(s.step, 'next'); assert.equal(s.ps[0].loan, 5000);
 // 全部籌了也不夠就破產，地放回市場；只剩一人就結束
-s = start(2); s.own[27] = { by: 1, lv: 4 }; s.own[1] = { by: 0, lv: 0 }; Object.assign(s.ps[0], { pos: 24, cash: 100 }); dice(1, 2); E.act(0, 'roll'); run();
-assert(s.ps[0].out); assert(!s.own[1]); assert.equal(s.phase, 'end'); assert.equal(s.rank[0], 1); assert.equal(s.ps[1].cash, 15000 + 100 + 8000 + 420);
+s = start(2); s.own[27] = { by: 1, lv: 4 }; s.own[1] = { by: 0, lv: 0 }; Object.assign(s.ps[0], { pos: 24, cash: 100, loan: 1000 }); dice(1, 2); E.act(0, 'roll'); run();
+assert(s.ps[0].out); assert(!s.own[1]); assert.equal(s.phase, 'end'); assert.equal(s.rank[0], 1); assert.equal(s.ps[1].cash, 15000 + 100 + 7000 + 420);
 // 銀行：利息在經過起點時算；亂填的金額不理
 s = start(); E.act(0, 'save', 10000); for (const n of [-5, 0, 99999, null, NaN]) for (const a of ['save', 'take', 'borrow', 'repay']) E.act(0, a, n); assert.equal(s.ps[0].cash, 5000); assert.equal(s.ps[0].save, 10000); E.act(0, 'borrow', 3000); E.act(1, 'borrow', 3000); assert.equal(s.ps[1].loan, 0, '不是你的回合');
 assert.equal(E.worth(0), 15000); s.ps[0].pos = 27; dice(1, 3); E.act(0, 'roll'); assert.equal(s.ps[0].save, 10500); assert.equal(s.ps[0].cash, 8000 + 2000 - 300); assert.equal(s.ps[0].book.interest, 200);
@@ -58,9 +58,9 @@ dice(2, 3); E.act(0, 'roll'); assert.equal(s.ps[0].pos, 2, '被路障攔下'); a
 s = start(); s.ps[0].tools = [2]; s.ps[0].pos = 3; s.own[3] = { by: 1, lv: 1 }; E.act(0, 'use', 2); assert.equal(s.own[3].by, 0); assert.equal(s.ps[0].cash, 13800); assert.equal(s.ps[1].cash, 16200);
 s = start(); s.ps[0].tools = [5]; E.act(0, 'use', 5 + 10 * 9); assert.equal(s.ps[0].pos, 9); assert(!s.again); assert.equal(s.step, 'moving');
 // 神明：經過就跟著走；財神半價、窮神兩倍、衰神不能買、福神多一棟、4 回合後離開
-s = start(); s.god = { k: 'rich', t: 2 }; s.own[3] = { by: 1, lv: 4 }; dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 15000 + 1000 - 1040); assert(!s.god);
+s = start(); s.god = { k: 'rich', t: 2 }; s.own[3] = { by: 1, lv: 4 }; dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 15000 + 1000 - 800); assert(!s.god);
 s.turn = 0; s.step = 'next'; s.ps[0].god.left = 1; E.tick(); assert.equal(s.ps[0].god, null);
-s = start(); s.god = { k: 'poor', t: 2 }; s.own[3] = { by: 1, lv: 4 }; dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 15000 - 600 - 4160);
+s = start(); s.god = { k: 'poor', t: 2 }; s.own[3] = { by: 1, lv: 4 }; dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 15000 - 600 - 3200);
 s = start(); s.god = { k: 'bad', t: 2 }; s.ps[0].tools = [1]; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'next'); assert.equal(s.ps[0].tools.length, 0);
 s = start(); s.god = { k: 'luck', t: 2 }; s.own[3] = { by: 0, lv: 0 }; dice(1, 2); E.act(0, 'roll'); E.tick(); E.act(0, 'build'); assert.equal(s.own[3].lv, 2); assert.equal(s.ps[0].cash, 14600); assert.equal(s.ps[0].tools.length, 1);
 // 每塊地都有景點名稱，模型也真的在 board.glb 裡
@@ -70,6 +70,9 @@ s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 3: { by: 1, lv:
 s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 3: { by: 1, lv: 0 } }; s.refused = { 3: 2 }; s.ps[0].cash = 1300; s.ps[0].save = 4000; E.tick(); assert.equal(s.ps[0].cash, 1600); E.tick(); assert.equal(s.offer.price, 1600); E.tick(); assert.equal(s.own[3].by, 0);
 // 不管誰先走，每一輪大家都剛好走一次（不然先走的人會多一回合）
 for (let first = 0; first < 3; first++) { s = start(); s.turn = s.first = first; s.limit = 2; const n = [0, 0, 0]; while (s.phase === 'play') { n[s.turn]++; s.step = 'next'; E.tick(); } assert.deepEqual(n, [2, 2, 2], `${first} 號先走`); }
+// 有輪數上限時，一次最多付 12,000 元（跟著窮神也一樣）；玩到剩一人沒有上限
+for (const m of Object.keys(E.MAPS)) { E.newGame([{ name: 'a' }, { name: 'b' }], 20, m); E.S.round = 20; E.TILES.forEach((x, t) => { if (x.price) E.S.own[t] = { by: 0, lv: x.cost ? 4 : 0 }; }); const top = Math.max(...Object.keys(E.S.own).map(E.rentOf)); assert.equal(top, 12000, m); E.S.limit = 0; assert.equal(Math.max(...Object.keys(E.S.own).map(E.rentOf)), 24000); }
+E.useMap('tw'); s = start(); Object.assign(s, { limit: 20, round: 20 }); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 1, lv: 0 }; Object.assign(s.ps[0], { pos: 24, god: { k: 'poor', left: 3 } }); dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 3000);
 // 物價上漲
 s = start(); for (const [r, x] of [[10, 1], [11, 1.5], [15, 1.5], [16, 2]]) { s.round = r; assert.equal(E.inflation(), x); }
 s = start(); Object.assign(s, { limit: 20, round: 20, turn: 2, step: 'next' }); E.tick(); assert.equal(s.phase, 'end'); assert(!s.log.some(l => /物價/.test(l.text)), '結束了就別再說漲價');
