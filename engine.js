@@ -96,7 +96,7 @@ const cur = () => S.ps[S.turn];
 const actor = () => (S.step === 'offer' ? S.ps[S.offer.to] : cur()); // 現在該誰決定；有人出價收購時是地主
 // 現金只能從這裡進出，順便記帳
 const gain = (p, n, cat) => { p.cash += n; p.book[cat] = (p.book[cat] || 0) + n; };
-const ownedBy = i => Object.keys(S.own).map(Number).filter(t => S.own[t].by === i);
+const ownedBy = i => { const out = []; for (const t in S.own) if (S.own[t].by === i) out.push(Number(t)); return out; };
 const say = (text, by = null) => { S.log.push({ text, by }); if (S.log.length > 120) S.log.shift(); };
 const fullSet = t => TILES[t].g && TILES.every((x, i) => x.g !== TILES[t].g || (S.own[i] && S.own[i].by === S.own[t].by));
 const landWorth = t => TILES[t].price + S.own[t].lv * (TILES[t].cost || 0);
@@ -187,7 +187,7 @@ function bankrupt() {
   const p = cur();
   give(p.cash + canRaise(p.id), S.debt.to, S.debt.cat); // 所有家當折現給債主，地回到銀行
   ownedBy(p.id).forEach(t => delete S.own[t]);
-  Object.assign(p, { cash: 0, save: 0, loan: 0, out: true, jail: 0 });
+  Object.assign(p, { cash: 0, save: 0, loan: 0, tools: [], free: 0, pass: 0, god: null, out: true, jail: 0 });
   S.debt = null; S.again = false; S.step = 'next';
   say(`${p.name} 付不出來，破產出局。名下的地重新開放購買。`, p.id);
 }
@@ -242,7 +242,7 @@ function useCard() {
   else if (c.shock) { const g = 'ABCDEF'[Math.floor(rand() * 6)], hit = Object.keys(S.own).filter(t => TILES[t].g === g && S.own[t].lv); hit.forEach(t => S.own[t].lv--); say(`震央在${GROUPS[g]}，${hit.length ? `${hit.map(t => TILES[t].name).join('、')}各倒一棟` : '還好沒有房子倒'}。`); }
   else if (c.cashPct) { const n = Math.round(p.cash * -c.cashPct / 100); gain(p, -n, 'card'); say(`${p.name} 損失 ${money(n)}。`, p.id); }
   else if (c.savePct) { const n = Math.round(p.save * c.savePct / 100); p.save += n; p.book.card = (p.book.card || 0) + n; say(n ? `${p.name} 的存款多了 ${money(n)}。` : `${p.name} 沒有存款，什麼也沒拿到。`, p.id); }
-  else if (c.house) { const t = mine.find(canBuild); if (t == null) say(`${p.name} 沒有可以蓋的地，可惜了。`, p.id); else { S.own[t].lv++; say(`${p.name} 的${TILES[t].name}免費加蓋一棟。`, p.id); } }
+  else if (c.house) { const t = mine.find(canBuild); if (t == null) say(`${p.name} 沒有可以蓋的地，可惜了。`, p.id); else if (hasGod(p, 'bad')) say(`${p.name} 被衰神纏著，免費的房子蓋不了。`, p.id); else { S.own[t].lv++; say(`${p.name} 的${TILES[t].name}免費加蓋一棟。`, p.id); } }
   else if (c.quake) { const t = mine.find(y => S.own[y].lv); if (t == null) say(`${p.name} 沒有房子，逃過一劫。`, p.id); else { S.own[t].lv--; say(`${p.name} 的${TILES[t].name}倒了一棟。`, p.id); } }
   else if (c.gap) { const by = alive().sort((a, b) => b.cash - a.cash), hi = by[0], lo = by[by.length - 1], n = Math.min(hi.cash, c.gap); gain(hi, -n, 'card'); gain(lo, n, 'card'); say(`${hi.name} 補貼 ${lo.name} ${money(n)}。`); }
   else if (c.fix) { const n = ownedBy(p.id).reduce((s, t) => s + S.own[t].lv, 0) * c.fix; if (n) charge(n, -1, '要修房子', 'card'); else say(`${p.name} 還沒有房子，不用付。`, p.id); }
@@ -258,11 +258,13 @@ function finish(why) {
 function spawnGod() {
   if (S.god || S.round < 3 || rand() < 0.5) return;
   const k = Object.keys(GODS)[Math.floor(rand() * 4)], free = TILES.map((x, i) => i).filter(i => i % SIDE && !S.blocks[i] && !S.ps.some(p => !p.out && p.pos === i));
+  if (!free.length) return;
   S.god = { k, t: free[Math.floor(rand() * free.length)] };
   say(`${GODS[k].name}出現在${TILES[S.god.t].name}！`);
 }
 function nextTurn() {
   if (alive().length < 2) return finish('');
+  while (S.ps[S.first].out) S.first = (S.first + 1) % S.ps.length; // 先走的人出局後，換下一位活著的人當每輪起點
   S.turns++;
   if (S.again && !cur().out) { S.again = false; S.step = 'roll'; return; }
   S.doubles = 0; S.again = false; S.built = S.offered = S.used = false;
@@ -280,9 +282,9 @@ const ACTS = {
   use(p, n) {
     const i = n % 10, x = Math.floor(n / 10), at = p.tools.indexOf(i), o = S.own[x], here = S.own[p.pos];
     if (S.used || !(n >= 0) || at < 0) return;
-    const ok = [() => x < SIZE && !S.blocks[x] && !S.ps.some(q => !q.out && q.pos === x), () => o && o.by !== p.id && o.lv > 0, () => here && here.by !== p.id && p.cash >= landWorth(p.pos), () => true,
+    const ok = [() => x < SIZE && !S.blocks[x] && !S.ps.some(q => !q.out && q.pos === x), () => o && o.by !== p.id && o.lv > 0, () => here && here.by !== p.id && !here.pawn && !hasGod(p, 'bad') && p.cash >= landWorth(p.pos), () => true,
       () => S.ps[x] && x !== p.id && !S.ps[x].out && !S.ps[x].jail, () => x >= 1 && x <= 12 && !p.jail][i];
-    if (!ok()) return;
+    if (!ok || !ok()) return;
     S.used = true; p.tools.splice(at, 1);
     effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % SIZE][i], i === 4 ? x : -1);
     if (i === 0) { S.blocks[x] = true; say(`${p.name} 在${TILES[x].name}放了路障。`, p.id); }
@@ -331,7 +333,7 @@ const ACTS = {
   // 向別的玩家出價收購：n＝格子編號＋100×出價等級（網路上只傳一個整數）
   offer(p, n) {
     const t = n % 100, x = OFFER_X[Math.floor(n / 100)], o = S.own[t];
-    if (S.offered || !x || !o || o.by === p.id || o.pawn || p.cash < landWorth(t) * x) return;
+    if (S.offered || hasGod(p, 'bad') || !x || !o || o.by === p.id || o.pawn || p.cash < landWorth(t) * x) return;
     S.offered = true; S.offer = { t, from: p.id, to: o.by, price: landWorth(t) * x }; S.step = 'offer';
     say(`${p.name} 想用 ${money(S.offer.price)} 跟 ${S.ps[o.by].name} 買${TILES[t].name}。`, p.id);
   },
@@ -356,9 +358,11 @@ function addHouse(p, t) {
 }
 const RAISE = ['take', 'borrow', 'down', 'pawn', 'drop'];
 const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'] };
+const INT_ARGS = new Set(['use', 'offer', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
 // 唯一的操作入口：不是輪到的人、不是這一步能做的事，一律不理
 function act(seat, a, t) {
   if (S.phase !== 'play' || seat !== actor().id || !(ALLOWED[S.step] || []).includes(a)) return false;
+  if (INT_ARGS.has(a) && !Number.isSafeInteger(t)) return false;
   ACTS[a](actor(), t);
   if (S.step === 'debt' && cur().cash >= S.debt.amt) payDebt();
   return true;
@@ -379,7 +383,7 @@ function aiManage(p) {
   if (up != null) return act(p.id, 'up', up);
   // 只差一塊就集滿：先出 1.5 倍，被拒絕過就加到 2 倍
   const bid = t => (S.refused[t] ? 2 : 1);
-  const want = S.offered ? null : mine.filter(t => TILES[t].g && holds(p.id, t) === groupOf(t).length - 1).map(t => groupOf(t).find(x => !isMine(p, x)))
+  const want = S.offered || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && holds(p.id, t) === groupOf(t).length - 1).map(t => groupOf(t).find(x => !isMine(p, x)))
     .find(t => S.own[t] && !S.own[t].pawn && p.cash + p.save - landWorth(t) * OFFER_X[bid(t)] > 2500 && !(S.round - S.refused[t] < 5));
   if (want != null) { const cost = landWorth(want) * OFFER_X[bid(want)]; return p.cash < cost ? act(p.id, 'take', Math.ceil(cost - p.cash)) : act(p.id, 'offer', want + 100 * bid(want)); }
   if (p.cash > keep + 2000) return act(p.id, 'save', p.cash - keep);
@@ -390,7 +394,7 @@ function aiTool(p) {
   if (S.used || !p.tools.length) return false;
   const foes = alive().filter(o => o !== p), has = i => p.tools.includes(i), use = (i, x = 0) => act(p.id, 'use', i + 10 * x), lead = foes.slice().sort((a, b) => worth(b.id) - worth(a.id))[0];
   const here = S.own[p.pos];
-  if (has(2) && here && here.by !== p.id && p.cash > landWorth(p.pos) + 1500) return use(2);
+  if (has(2) && here && here.by !== p.id && !here.pawn && !hasGod(p, 'bad') && p.cash > landWorth(p.pos) + 1500) return use(2);
   if (has(3) && p.cash < 0.6 * alive().reduce((s, o) => s + o.cash, 0) / alive().length) return use(3);
   if (has(1)) { const t = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== p.id && S.own[t].lv >= 3).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(1, t); }
   if (has(4) && !lead.jail && vacant() > 3) return use(4, lead.id);

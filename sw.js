@@ -1,5 +1,5 @@
 // 環遊大富翁 Service Worker：讓單機模式可以離線遊玩
-const CACHE = 'monopoly-v2';
+const CACHE_PREFIX = 'monopoly-', CACHE = CACHE_PREFIX + 'v3';
 const CORE = [
   './',
   './index.html',
@@ -28,7 +28,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -44,7 +44,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       fetch(req)
         .then(res => {
-          if (res && res.ok) caches.open(CACHE).then(c => c.put('./index.html', res.clone()));
+          if (res && res.ok) caches.open(CACHE).then(c => c.put('./index.html', res.clone())).catch(() => {});
           return res;
         })
         .catch(() => caches.match(req).then(m => m || caches.match('./index.html')))
@@ -59,7 +59,7 @@ self.addEventListener('fetch', e => {
       return fetch(req).then(res => {
         if (res && (res.ok || res.type === 'opaque')) {
           const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
         }
         return res;
       });

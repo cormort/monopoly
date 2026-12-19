@@ -23,6 +23,7 @@ button{min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:v
 button.go{background:var(--hot);color:#fff;box-shadow:0 4px 0 #9d1c16}button.go:active{transform:translateY(3px);box-shadow:0 1px 0 #9d1c16}
 button:disabled{opacity:.42;cursor:default}:focus-visible{outline:3px solid #0a3cff;outline-offset:2px}
 #app{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 400px}
+body.fold #app{grid-template-columns:minmax(0,1fr)}body.fold #panel{display:none}
 #stage{position:relative;overflow:hidden;background:#1592a0}#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #stage h1{position:absolute;left:4%;top:4%;font-size:clamp(40px,6vw,84px);line-height:1;color:#fff;text-shadow:0 4px 0 rgba(13,47,51,.35);pointer-events:none}
 #loading{position:absolute;inset:auto 0 12%;text-align:center;color:#fff;pointer-events:none}
@@ -65,6 +66,7 @@ input:not([type=range]){width:100%;height:48px;padding:0 14px;border:2px solid #
 .tv #nav{display:none}.tv #say b{font-size:34px}.tv #say p{font-size:20px}.tv .pl{padding:10px 14px}.tv .pl .n{font-size:22px}.tv .pl .c{font-size:24px}.tv .pl small{font-size:15px}.tv #log{font-size:17px}.tv #qr{width:240px;height:240px}
 @media(min-width:861px){.tv.lobby #logo{font-size:clamp(34px,4vw,56px)}
  .tv.lobby #qr{position:fixed;z-index:2;left:calc((100vw - 400px)/2);top:54%;translate:-50% -50%;width:min(58vh,44vw);height:auto;padding:14px;border-radius:24px;box-shadow:0 20px 50px rgba(0,0,0,.35);text-align:center}
+ .tv.lobby.fold #qr{left:50%}
  .tv.lobby #qr svg{height:auto}.tv.lobby #qr::after{content:"房間代碼 " attr(data-code);display:block;font-size:clamp(26px,3.4vw,44px);line-height:1.2;padding-bottom:4px}}
 /* 面板 */
 dialog{border:0;border-radius:18px;padding:0;width:min(94vw,560px);max-height:88dvh;color:var(--ink);overflow:hidden}dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(5,45,52,.6)}
@@ -87,7 +89,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 @media(max-width:860px){
  .test #full,.test #fx-btn{display:none}#flat{inset:56px 6px 6px;gap:2px}#flat button{padding:2px;border-top-width:5px;border-radius:5px;gap:0 3px}#flat button b{font-size:11px}#flat small{font-size:10px}#flat em{font-size:9px;padding:0 2px}#flat span i{width:14px;height:14px;font-size:9px;line-height:14px}.test.lobby #flat{top:6px}
  body.lobby{overflow:auto}body.lobby #app{height:auto;grid-template:34dvh auto/minmax(0,1fr)}#panel{padding:16px;overflow:visible}#setup{margin:0}#stage h1{font-size:44px}
- body.game #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}body.game #panel{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}#play{gap:8px;height:auto}
+ body.game #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}body.game.fold #app,body.lobby.fold #app{height:100dvh;grid-template:minmax(0,1fr)/minmax(0,1fr)}body.game #panel{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}#play{gap:8px;height:auto}
  #say{min-height:126px;padding:10px 12px}#say b{font-size:20px}#say p{font-size:15px;line-height:1.35}#log{display:none}#b-log{display:block}
  #ps{grid-template-columns:1fr 1fr;order:-1;gap:5px}.pl{padding:4px 8px;gap:0 7px;grid-template-columns:10px 1fr auto}.pl::before{width:10px;height:10px}.pl .n{font-size:14px}.pl .c{font-size:15px}.pl small{display:none}.pl .flag{display:block}
  #hud{inset:8px 8px auto}#hud{gap:5px}#tools{gap:5px}#hud button,#round{font-size:13px;padding:6px 7px;white-space:nowrap}#round{line-height:32px}
@@ -98,7 +100,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 <body class="lobby">
 <main id="app">
  <section id="stage"><canvas id="gl" aria-label="3D 棋盤，點格子可以看地契"></canvas><h1 id="logo">環遊<br>大富翁</h1><p id="loading" role="status">載入棋盤中…</p>
-  <div id="hud"><span id="round"></span><div id="tools"><button id="cam"></button><button id="bgm"></button><button id="mute"></button><button id="fx-btn"></button><button id="full" hidden>全螢幕</button><button id="quit">離開</button></div></div>
+  <div id="hud"><span id="round"></span><div id="tools"><button id="cam"></button><button id="bgm"></button><button id="mute"></button><button id="fx-btn"></button><button id="fold" hidden aria-controls="panel" aria-expanded="true">收合面板</button><button id="full" hidden>全螢幕</button><button id="quit">離開</button></div></div>
   <div id="card" hidden><b></b><p></p><i aria-hidden="true"></i></div><div id="fx" hidden></div></section>
  <section id="panel">
   <div id="setup">

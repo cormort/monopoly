@@ -35,7 +35,7 @@ scene.add(hemi, sun);
 const ctl = new OrbitControls(cam, canvas);
 Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 4, maxDistance: 34, maxPolarAngle: 1.35, minPolarAngle: .15 });
 
-const M = {}; // 模型
+const M = {}, tinted = new WeakMap(); // 模型；tinted＝Owner 材質依顏色共用一份，避免每次蓋房都 clone
 // 景點擺在自己那格旁邊：後排放棋盤外側（不擋字），其他三邊放內側；縮放到同樣大小
 function landmark(i, name) {
   const p = spot(i), n = inward(i), back = side(i) === 2, o = model(name), b = new THREE.Box3().setFromObject(o), z = b.getSize(V(0, 0, 0)), tight = side(i) === 0 || Math.abs(p.z) > EDGE - 1.4, s = Math.min((tight && !back ? .74 : .95) / z.x, (tight && !back ? .74 : .9) / z.z, (back ? 1.3 : 1.15) / z.y);
@@ -50,7 +50,13 @@ function model(name, color) {
   o.traverse(m => {
     if (!m.isMesh) return;
     m.castShadow = m.receiveShadow = true;
-    if (color && m.material.name === 'Owner') { m.material = m.material.clone(); m.material.color.set(color); }
+    if (color && m.material.name === 'Owner') {
+      let byColor = tinted.get(m.material);
+      if (!byColor) { byColor = new Map(); tinted.set(m.material, byColor); }
+      let mat = byColor.get(color);
+      if (!mat) { mat = m.material.clone(); mat.color.set(color); byColor.set(color, mat); }
+      m.material = mat;
+    }
   });
   return o;
 }
@@ -131,7 +137,7 @@ function sync(S, ME) {
   state = S.phase === 'lobby' ? null : S; me = ME;
   if (!ready) return;
   if (mapId !== MAP) build(MAP);
-  if (!state) { tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
+  if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
   if (!gameId) resize(); // 上方按鈕出現後重新量畫面
   if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; held = false; }
   while (tokens.length < S.ps.length) { const i = tokens.length, o = model('t' + i, PLAYER[i]); board.add(o); tokens.push({ o, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
