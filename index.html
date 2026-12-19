@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>環遊大富翁</title>
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="環遊大富翁">
+<meta name="theme-color" content="#1592a0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="description" content="3D 線上大富翁：台灣、日本、世界三張地圖，買地蓋屋、存款貸款。一個人跟電腦玩，或開房間用 QR code 邀朋友。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23e8382f'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Ccircle cx='28' cy='12' r='4'/%3E%3Ccircle cx='20' cy='20' r='4'/%3E%3Ccircle cx='12' cy='28' r='4'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -134,5 +137,6 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 <script src="engine.js"></script>
 <script src="ui.js"></script>
 <script>document.body.append(Object.assign(document.createElement('script'), TEST ? { src: 'flat.js' } : { type: 'module', src: 'scene.js' }));</script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));</script>
 </body>
 </html>

@@ -1,0 +1,26 @@
+{
+  "name": "環遊大富翁",
+  "short_name": "環遊大富翁",
+  "description": "3D 大富翁：台灣、日本、世界三張地圖，買地蓋屋、存款貸款。安裝後可離線跟電腦玩，也能開房間邀朋友。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1592a0",
+  "theme_color": "#1592a0",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
