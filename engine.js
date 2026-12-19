@@ -108,8 +108,8 @@ const canRaise = i => S.ps[i].save + credit(S.ps[i]) + ownedBy(i).reduce((s, t) 
 const canBuild = t => { const o = S.own[t], x = TILES[t]; return !!x.cost && o.lv < MAX_LV && !o.pawn; };
 // 第 11 輪起每 5 輪漲一次（+50%），不然錢一直變多，玩到剩一人會拖上百輪
 const inflation = () => 1 + 0.5 * Math.max(0, Math.floor((S.round - 6) / 5));
-// 踩到要付多少（含集滿、物價與上限，取到十位數）
-function rentAt(t, lv, full, stops) { return cap(Math.round((TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) : TILES[t].price * RENT_X[lv] * (full ? SET_X : 1)) * inflation() / 10) * 10); }
+// 踩到要付多少（含集滿、物價與上限，取到十位數）；車站不用蓋房子，所以不跟著物價漲
+function rentAt(t, lv, full, stops) { return TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) : cap(Math.round(TILES[t].price * RENT_X[lv] * (full ? SET_X : 1) * inflation() / 10) * 10); }
 const rentOf = t => S.own[t].pawn ? 0 : rentAt(t, S.own[t].lv, fullSet(t), ownedBy(S.own[t].by).filter(x => TILES[x].k === 'stop').length);
 
 // list: [{ name, human }]；limit: 幾輪後結算，0＝玩到只剩一人
@@ -266,7 +266,7 @@ function nextTurn() {
   if (cur().god && --cur().god.left <= 0) { say(`${GODS[cur().god.k].name}離開了 ${cur().name}。`, S.turn); cur().god = null; }
   do {
     S.turn = (S.turn + 1) % S.ps.length;
-    if (S.turn === S.first) { spawnGod(); const was = inflation(); S.hist.push(S.ps.map(p => worth(p.id))); S.round++; if (inflation() > was && !(S.limit && S.round > S.limit)) say(`第 ${S.round} 輪，物價上漲！過路費變成原價的 ${inflation()} 倍。`); }
+    if (S.turn === S.first) { spawnGod(); const was = inflation(); S.hist.push(S.ps.map(p => worth(p.id))); S.round++; if (inflation() > was && !(S.limit && S.round > S.limit)) say(`第 ${S.round} 輪，物價上漲！過路費變成原價的 ${inflation()} 倍，車站不漲。`); }
   } while (cur().out);
   if (S.limit && S.round > S.limit) { S.round = S.limit; return finish(`${S.limit} 輪結束，`); }
   S.step = 'roll';
