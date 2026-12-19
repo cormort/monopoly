@@ -37,7 +37,7 @@ function useMap(id) { if (!Object.hasOwn(MAPS, id)) return false; MAP = id; TILE
 const cardText = (deck, i) => { const c = CARDS[deck][i]; return c.trip == null ? c.t : MAPS[MAP].trips[c.trip][1]; };
 const JAIL = 7, START_CASH = 15000, GO_PAY = 2000, TAX = 1500, BAIL = 500, MAX_LV = 4;
 const RENT_X = [0.1, 0.35, 0.8, 1.4, 2], SET_X = 1.5; // SET_X＝同色集滿再乘
-const RENT_TOP = 12000; // 有輪數上限的局，一次最多付這麼多：集滿、飯店、物價、窮神疊起來會到五萬，踩一次就出局
+const RENT_TOP = 8000; // 有輪數上限的局，一次最多付這麼多：集滿、飯店、物價、窮神疊起來會到五萬，踩一次就出局
 const cap = n => S.limit ? Math.min(RENT_TOP, n) : n;
 // 過路費＝地價的幾倍，依房子數；4＝飯店
 const LV_NAME = ['空地', '1 棟房子', '2 棟房子', '3 棟房子', '飯店'];

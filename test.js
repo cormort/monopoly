@@ -70,9 +70,9 @@ s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 3: { by: 1, lv:
 s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 3: { by: 1, lv: 0 } }; s.refused = { 3: 2 }; s.ps[0].cash = 1300; s.ps[0].save = 4000; E.tick(); assert.equal(s.ps[0].cash, 1600); E.tick(); assert.equal(s.offer.price, 1600); E.tick(); assert.equal(s.own[3].by, 0);
 // 不管誰先走，每一輪大家都剛好走一次（不然先走的人會多一回合）
 for (let first = 0; first < 3; first++) { s = start(); s.turn = s.first = first; s.limit = 2; const n = [0, 0, 0]; while (s.phase === 'play') { n[s.turn]++; s.step = 'next'; E.tick(); } assert.deepEqual(n, [2, 2, 2], `${first} 號先走`); }
-// 有輪數上限時，一次最多付 12,000 元（跟著窮神也一樣）；玩到剩一人沒有上限
-for (const m of Object.keys(E.MAPS)) { E.newGame([{ name: 'a' }, { name: 'b' }], 20, m); E.S.round = 20; E.TILES.forEach((x, t) => { if (x.price) E.S.own[t] = { by: 0, lv: x.cost ? 4 : 0 }; }); const top = Math.max(...Object.keys(E.S.own).map(E.rentOf)); assert.equal(top, 12000, m); E.S.limit = 0; assert.equal(Math.max(...Object.keys(E.S.own).map(E.rentOf)), 24000); }
-E.useMap('tw'); s = start(); Object.assign(s, { limit: 20, round: 20 }); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 1, lv: 0 }; Object.assign(s.ps[0], { pos: 24, god: { k: 'poor', left: 3 } }); dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 3000);
+// 有輪數上限時，一次最多付 8,000 元（跟著窮神也一樣）；玩到剩一人沒有上限
+for (const m of Object.keys(E.MAPS)) { E.newGame([{ name: 'a' }, { name: 'b' }], 20, m); E.S.round = 20; E.TILES.forEach((x, t) => { if (x.price) E.S.own[t] = { by: 0, lv: x.cost ? 4 : 0 }; }); const top = Math.max(...Object.keys(E.S.own).map(E.rentOf)); assert.equal(top, 8000, m); E.S.limit = 0; assert.equal(Math.max(...Object.keys(E.S.own).map(E.rentOf)), 24000); }
+E.useMap('tw'); s = start(); Object.assign(s, { limit: 20, round: 20 }); s.own[27] = { by: 1, lv: 4 }; s.own[25] = { by: 1, lv: 0 }; Object.assign(s.ps[0], { pos: 24, god: { k: 'poor', left: 3 } }); dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 7000);
 // 車站不跟著物價漲
 s = start(); s.own[4] = { by: 1, lv: 0 }; s.own[3] = { by: 1, lv: 1 }; const st0 = E.rentOf(4), ld0 = E.rentOf(3); s.round = 16; assert.equal(st0, 500); assert.equal(E.rentOf(4), 500); assert.equal(E.rentOf(3), ld0 * 2);
 // 物價上漲
