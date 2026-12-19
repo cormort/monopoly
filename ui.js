@@ -44,7 +44,7 @@ let timer, speed = 1; // 測試版：1 倍、5 倍、0＝不等待
 function schedule() {
   clearTimeout(timer);
   if (S.phase !== 'play' || NET.role === 'client' || away()) return;
-  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900) + (speed && freshFx() ? 2800 / speed : 0));
+  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900) + (speed && freshFx() && (fxOn || NET.conns.size) ? 2800 / speed : 0));
   else if (NET.conns.size) timer = setTimeout(() => { say(`${actor().name} 太久沒動作，這一步由電腦代走。`); tick(true); changed(); }, IDLE);
 }
 const away = () => tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完
@@ -274,13 +274,13 @@ const FX = [ // 名稱、顏色、圖案、說明、音效
   ['免付過路費卡', '#0d7f72', '<path d="M32 6 54 14v18q0 18-22 26Q10 50 10 32V14z" fill="#fff"/><path d="m21 32 8 8 15-17" stroke="currentColor" stroke-width="6" fill="none"/>', f => `${TILES[f.t].name}的過路費不用付`, [[587, .6], [880, .75, .25]]],
   ['免費交保卡', '#b8702f', '<circle cx="20" cy="32" r="12" fill="#fff"/><circle cx="20" cy="32" r="5"/><path d="M32 32h26M48 32v10M56 32v10" stroke="#fff" stroke-width="6"/>', () => '離開看守所', [[440, .6], [660, .7], [880, .8, .2]]],
 ];
-let fxId = null, fxN = 0, fxTimer;
+let fxId = null, fxN = 0, fxTimer, fxOn = load('fx', '1') === '1'; // 特效開關只管這台裝置
 const freshFx = () => !!S.fx && S.id === fxId && S.fx.n !== fxN;
 function playFx() {
   const el = $('fx'), f = S.fx;
   if (fxId !== S.id) { fxId = S.id; fxN = f ? f.n : 0; el.hidden = true; return; } // 中途加入：之前用過的卡不重播
   if (!freshFx()) return;
-  fxN = f.n; const d = FX[f.k]; if (!d || !S.ps[f.by] || speed !== 1) return;
+  fxN = f.n; const d = FX[f.k]; if (!d || !S.ps[f.by] || speed !== 1 || !fxOn) return;
   el.style.setProperty('--k', d[1]);
   el.innerHTML = `<div><svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">${d[2]}</svg><b>${d[0]}</b><p>${esc(S.ps[f.by].name)}<br>${esc(d[3](f))}</p></div>`;
   el.hidden = false; clearTimeout(fxTimer); fxTimer = setTimeout(() => { el.hidden = true; }, 2800);
@@ -408,7 +408,7 @@ function render() {
   if (document.body.classList.contains('lobby') === play) scrollTo(0, 0);
   document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : '') + (TEST ? ' test' : ''); keepAwake();
   $('bgm').hidden = play ? NET.role === 'client' && L.tv : !tv();
-  $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('round').hidden = $('cam').hidden = $('mute').hidden = $('quit').hidden = !play;
+  $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('round').hidden = $('cam').hidden = $('mute').hidden = $('fx-btn').hidden = $('quit').hidden = !play;
   if (play) { playFx(); renderGame(); } else { $('fx').hidden = true; fxId = null; $('card').hidden = true; closeSheet(); renderLobby(); }
   syncCam(); View.sync(S, ME); playMusic();
 }
@@ -416,7 +416,8 @@ function render() {
 let camMode = load('cam', 'all'), camNow = '';
 const cam = () => NET.role === 'host' ? 'all' : camMode;
 function syncCam() { if (camNow !== cam() + NET.role) { camNow = cam() + NET.role; View.camera(cam()); labels(); } }
-const labels = () => { $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = TEST ? `速度：${speed ? `${speed} 倍` : '最快'}` : NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
+const labels = () => { $('fx-btn').textContent = `特效：${fxOn ? '開' : '關'}`; $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = TEST ? `速度：${speed ? `${speed} 倍` : '最快'}` : NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
+$('fx-btn').onclick = () => { fxOn = !fxOn; save('fx', fxOn ? '1' : ''); if (!fxOn) $('fx').hidden = true; labels(); };
 $('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); labels(); };
 // 全螢幕：舊版 iPad 只認 webkit 開頭的名稱；iPhone 的瀏覽器不支援，就不顯示按鈕
 const page = document.documentElement, isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
