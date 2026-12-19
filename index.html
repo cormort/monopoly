@@ -63,7 +63,16 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 .bank{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
 .bars td:nth-child(2){width:46%}.bar{height:12px;border-radius:6px;background:#1d8a57}.bar.neg{background:#d0443a}
 #chart{width:100%;height:170px;display:block}.key{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:14px}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--o);margin-right:5px}
+/* 電腦測試版：平面棋盤 */
+.test #logo,.test #nav,.test #bgm{display:none}#mode{color:inherit}.test #log{display:block}
+#flat{position:absolute;inset:68px 12px 12px;display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));gap:4px;max-width:calc(100dvh + 60px);margin:auto}
+#flat button{min-height:0;padding:4px 5px;border-radius:8px;background:#fff;border-top:8px solid var(--g);box-shadow:inset 0 0 0 3px var(--o,transparent);display:flex;flex-wrap:wrap;align-content:flex-start;gap:0 6px;text-align:left;overflow:hidden;line-height:1.25}
+#flat button b{font-weight:400;font-size:15px;width:100%;white-space:nowrap}#flat small{font-size:13px}#flat .lv{color:var(--o)}#flat em{font-style:normal;font-size:12px;background:var(--ink);color:#fff;border-radius:5px;padding:0 5px}
+#flat .here{background:var(--sun)}#flat span{display:flex;gap:2px;flex-wrap:wrap;width:100%}#flat span i{width:20px;height:20px;border-radius:50%;background:var(--o);color:#fff;font:12px/20px Huninn,sans-serif;text-align:center}
+#flat div{grid-area:2/2/8/8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff}#flat div b{font-weight:400;font-size:clamp(22px,3vw,40px)}#flat div p{display:flex;gap:10px}
+#flat div i{width:54px;height:54px;border-radius:12px;background:#fff;color:var(--ink);font:30px/54px Huninn,sans-serif;text-align:center}
 @media(max-width:860px){
+ .test #full{display:none}#flat{inset:56px 6px 6px;gap:2px}#flat button{padding:2px;border-top-width:5px;border-radius:5px;gap:0 3px}#flat button b{font-size:11px}#flat small{font-size:10px}#flat em{font-size:9px;padding:0 2px}#flat span i{width:14px;height:14px;font-size:9px;line-height:14px}.test.lobby #flat{top:6px}
  body.lobby{overflow:auto}body.lobby #app{height:auto;grid-template:34dvh auto/minmax(0,1fr)}#panel{padding:16px;overflow:visible}#setup{margin:0}#stage h1{font-size:44px}
  body.game #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}body.game #panel{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}#play{gap:8px;height:auto}
  #say{min-height:126px;padding:10px 12px}#say b{font-size:20px}#say p{font-size:15px;line-height:1.35}#log{display:none}#b-log{display:block}
@@ -90,6 +99,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
    <button class="go" id="go-btn">開始遊戲</button>
    <div id="multi"><button id="host" style="width:100%">開房間找朋友玩</button><button id="host-tv" style="width:100%;margin-top:8px">這台當大螢幕，大家用手機玩</button>
     <form class="row" id="join" style="margin-top:8px"><input id="room-in" maxlength="4" placeholder="輸入 4 碼房間代碼" aria-label="房間代碼" autocomplete="off" autocapitalize="characters"><button>加入</button></form></div>
+   <a id="mode" href="?test">電腦測試版（不用 3D）</a>
    <details><summary>怎麼玩</summary><ul>
     <li>接電視玩：平板按「這台當大螢幕」，再把畫面投到電視。每個人用手機掃 QR code，在自己的手機上操作。</li>
     <li>走到沒人的地可以買，走到自己的地可以蓋一棟。三棟之後蓋成飯店。</li>
@@ -112,6 +122,6 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 <dialog id="sheet" aria-labelledby="sheet-t"></dialog>
 <script src="engine.js"></script>
 <script src="ui.js"></script>
-<script type="module" src="scene.js"></script>
+<script>document.body.append(Object.assign(document.createElement('script'), TEST ? { src: 'flat.js' } : { type: 'module', src: 'scene.js' }));</script>
 </body>
 </html>

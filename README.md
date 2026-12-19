@@ -6,12 +6,13 @@
 - 一個人跟電腦玩，或開房間讓朋友掃 QR code 加入（2–6 人）。
 - 接電視玩：平板按「這台當大螢幕，大家用手機玩」，再投影到電視。
 - 地產、銀行、道具卡、神明、機會與命運。
+- 電腦測試版：網址加 `?test`，全部由電腦玩，用平面棋盤、不載入 3D，可以加速。
 
 ## 開發
 
 純靜態網頁，用任何靜態伺服器打開 `index.html` 就能跑。
 
-- `engine.js` 規則、`ui.js` 介面與連線、`scene.js` 3D 棋盤
+- `engine.js` 規則、`ui.js` 介面與連線、`scene.js` 3D 棋盤、`flat.js` 平面棋盤（測試版）
 - `node test.js` 檢查規則
 - `blender -b --factory-startup -P build_models.py` 重建 `models/board.glb`
 - 配樂由 Google Gemini 生成

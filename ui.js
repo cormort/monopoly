@@ -1,5 +1,6 @@
 // 3D 場景（scene.js）會把自己的功能掛進來；它載不到時遊戲照樣能用按鈕玩
 const View = { sync() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, ready() {}, fail() {} };
+const TEST = new URLSearchParams(location.search).has('test'); // 電腦測試版：全部由電腦玩、可加速，棋盤用 flat.js
 const PLAYER = ['#3d4150', '#b8702f', '#1f62d6', '#e3a012', '#12907f', '#7f45d6'];
 {
 // ── 共用 ──
@@ -19,7 +20,7 @@ try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } ca
 // 配樂：Gemini 生成，每張地圖一首（頭尾已經接好，直接循環）
 const bgm = new Audio(); bgm.loop = true; bgm.volume = 0.32; bgm.preload = 'none';
 function playMusic() {
-  const on = music && (S.phase !== 'lobby' || tv()) && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
+  const on = music && !TEST && (S.phase !== 'lobby' || tv()) && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
     src = `audio/${MAP}.mp3`;
   if (!bgm.src.endsWith(src)) bgm.src = src;
   bgm.volume = tv() ? 0.85 : 0.32; // 接電視要大聲一點
@@ -39,15 +40,15 @@ function beep(...notes) {
 
 // ── 推進遊戲：只有單機或房主會跑 ──
 const IDLE = 60000; // 多人時真人這麼久沒動作，由電腦代走，免得整桌卡住
-let timer;
+let timer, speed = 1; // 測試版：1 倍、5 倍、0＝不等待
 function schedule() {
   clearTimeout(timer);
   if (S.phase !== 'play' || NET.role === 'client' || away()) return;
-  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900);
+  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900));
   else if (NET.conns.size) timer = setTimeout(() => { say(`${actor().name} 太久沒動作，這一步由電腦代走。`); tick(true); changed(); }, IDLE);
 }
 const away = () => tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完
-function changed() { if (NET.role !== 'client') ME = tv() ? -1 : 0; schedule(); netSync(); render(); }
+function changed() { if (NET.role !== 'client') ME = tv() || TEST ? -1 : 0; schedule(); netSync(); render(); }
 function send(a, t) {
   if (NET.role === 'client') { if (NET.conn && NET.conn.open) NET.conn.send({ k: 'act', a, t }); return; }
   if (act(ME, a, t)) changed();
@@ -176,7 +177,7 @@ async function netJoin(code, left = 2) {
   peer.on('error', e => { if (NET.peer === peer) netReset(e.type === 'peer-unavailable' ? `找不到房間 ${code}，請確認代碼` : '連線失敗：' + e.type); });
 }
 addEventListener('pagehide', () => { if (NET.role === 'client' && NET.conn.open) NET.conn.send({ k: 'bye' }); if (NET.role === 'host') NET.conns.forEach((_, c) => c.open && c.send({ k: 'bye' })); });
-addEventListener('beforeunload', e => { if (S.phase === 'play' && NET.role !== 'client') e.preventDefault(); });
+addEventListener('beforeunload', e => { if (S.phase === 'play' && NET.role !== 'client' && !TEST) e.preventDefault(); });
 // 每 5 秒打招呼；75 秒沒消息才當斷線（背景分頁的計時器可能被放慢到一分鐘一次）
 setInterval(() => {
   const now = Date.now();
@@ -210,9 +211,9 @@ $('go-btn').onclick = start;
 function start() {
   const names = lobbyNames(), bots = ['阿福', '小珍', '阿海', '美玉', '大樹', '天天'], uid = {}; let b = 0;
   NET.conns.forEach((s, c) => { uid[s] = c.uid; });
-  if (NET.role !== 'host') names[0] = cleanName($('name').value) || '玩家';
+  if (TEST) names.fill(''); else if (NET.role !== 'host') names[0] = cleanName($('name').value) || '玩家';
   while (names.length < L.count) names.push('');
-  newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv()) || uid[i] != null })), L.limit, L.map);
+  newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv() && !TEST) || uid[i] != null })), L.limit, L.map);
   S.ps.forEach((p, i) => { if (uid[i]) p.uid = uid[i]; });
   beep([523, 0], [659, .1], [784, .2, .2]); changed();
 }
@@ -220,14 +221,14 @@ function renderLobby() {
   const host = NET.role === 'host', client = NET.role === 'client', most = Math.max(1, ...NET.conns.values()) + 1;
   for (const [id, k] of [['count', 'count'], ['limit', 'limit'], ['map', 'map']]) [...$(id).children].forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === String(L[k])); b.disabled = client || (id === 'count' && +b.dataset.v < most); });
   $('room').hidden = !NET.role; $('qr').hidden = client; $('code').textContent = NET.code;
-  $('qr').dataset.code = NET.code; $('name').parentElement.hidden = tv(); $('host-tv').disabled = NET.busy;
-  $('copy').hidden = client; $('multi').hidden = !!NET.role; $('name').disabled = client; $('host').disabled = NET.busy;
+  $('qr').dataset.code = NET.code; $('name').parentElement.hidden = tv() || TEST; $('host-tv').disabled = NET.busy;
+  $('copy').hidden = client; $('multi').hidden = !!NET.role || TEST; $('name').disabled = client; $('host').disabled = NET.busy;
   $('host').textContent = NET.busy ? '連線中…' : '開房間找朋友玩';
   if (!NET.role && NET.code && !$('room-in').value) $('room-in').value = NET.code;
   const names = host ? lobbyNames() : L.names;
   $('who').textContent = NET.role ? `${names.some(Boolean) ? `已入座：${names.filter(Boolean).join('、')}。` : '還沒有人加入。'}${client ? '等房主開始遊戲。' : tv() ? '用手機掃 QR code 加入，到齊後按「開始遊戲」。' : '朋友掃 QR code 或輸入代碼就能加入。'}` : '';
   $('go-btn').hidden = client; $('go-btn').disabled = NET.busy || (tv() && !NET.conns.size);
-  $('go-btn').textContent = host ? '開始遊戲' : '自己跟電腦玩';
+  $('go-btn').textContent = TEST ? '開始測試' : host ? '開始遊戲' : '自己跟電腦玩';
 }
 
 // ── 遊戲介面 ──
@@ -378,7 +379,7 @@ function renderGame() {
 function render() {
   const play = S.phase !== 'lobby';
   if (document.body.classList.contains('lobby') === play) scrollTo(0, 0);
-  document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : ''); keepAwake();
+  document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : '') + (TEST ? ' test' : ''); keepAwake();
   $('bgm').hidden = play ? NET.role === 'client' && L.tv : !tv();
   $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('round').hidden = $('cam').hidden = $('mute').hidden = $('quit').hidden = !play;
   if (play) renderGame(); else { $('card').hidden = true; closeSheet(); renderLobby(); }
@@ -388,7 +389,7 @@ function render() {
 let camMode = load('cam', 'all'), camNow = '';
 const cam = () => NET.role === 'host' ? 'all' : camMode;
 function syncCam() { if (camNow !== cam() + NET.role) { camNow = cam() + NET.role; View.camera(cam()); labels(); } }
-const labels = () => { $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
+const labels = () => { $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = TEST ? `速度：${speed ? `${speed} 倍` : '最快'}` : NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
 $('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); labels(); };
 // 全螢幕：舊版 iPad 只認 webkit 開頭的名稱；iPhone 的瀏覽器不支援，就不顯示按鈕
 const page = document.documentElement, isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -396,12 +397,13 @@ $('full').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnab
 $('full').onclick = async () => { try { await (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (page.requestFullscreen || page.webkitRequestFullscreen).call(page)); } catch (e) {} };
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('full').textContent = isFull() ? '離開全螢幕' : '全螢幕'; });
 $('bgm').onclick = () => { if (music && blocked) return; music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
-$('cam').onclick = () => { if (NET.role === 'host') return View.camera('all'); camMode = camMode === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
+$('cam').onclick = () => { if (TEST) { speed = { 1: 5, 5: 0, 0: 1 }[speed]; labels(); return schedule(); } if (NET.role === 'host') return View.camera('all'); camMode = camMode === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
 $('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log');
 $('quit').onclick = () => { if (S.phase === 'end' || confirm(NET.role === 'client' ? '要離開嗎？你的位子會由電腦接手。' : '要結束這局回到大廳嗎？')) backToLobby(); };
 const ready0 = View.ready; View.ready = () => { ready0(); camNow = ''; syncCam(); };
+if (TEST) Object.assign($('mode'), { href: './', textContent: '回到一般版（3D）' });
 labels(); render();
 const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // 掃碼進來：已經有名字就直接加入，沒有就先填名字
-if (room.length === 4) { NET.code = room; $('room-in').value = room; if (load('name', '')) netJoin(room); else { error('填好名字再按「加入」'); $('name').focus(); } }
+if (room.length === 4 && !TEST) { NET.code = room; $('room-in').value = room; if (load('name', '')) netJoin(room); else { error('填好名字再按「加入」'); $('name').focus(); } }
 }
