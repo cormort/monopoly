@@ -32,7 +32,7 @@ const MAPS = {
     trips: [[15, '趕上班機，直達機場。'], [29, '想看鐵塔，前進到巴黎。'], [14, '跟團去看歌劇院，前進到雪梨。']],
   },
   cn: {
-    name: '中國大陸', music: 'world', groups: { A: '華南', B: '西南', C: '華中', D: '西北', E: '北方', F: '華東' },
+    name: '中國大陸', groups: { A: '華南', B: '西南', C: '華中', D: '西北', E: '北方', F: '華東' },
     tiles: [GO, land('桂林', 'A', 600, '象鼻山', 'elephant'), FATE, land('深圳', 'A', 700, '平安金融中心', 'pingan'), land('廣州', 'A', 800, '廣州塔', 'canton'), stop('高鐵'), land('昆明', 'B', 1000, '石林', 'stoneforest'), LUCK, land('成都', 'B', 1200, '大熊貓基地', 'panda'), land('重慶', 'B', 1400, '洪崖洞', 'hongya'),
       CELL, land('長沙', 'C', 1500, '橘子洲', 'orangeisle'), FATE, land('武漢', 'C', 1800, '黃鶴樓', 'yellowcrane'), land('洛陽', 'C', 2000, '龍門石窟', 'longmen'), stop('動車'), land('張家界', 'C', 2000, '天門山', 'tianmen'), LUCK, land('西安', 'D', 2100, '兵馬俑', 'terracotta'), land('蘭州', 'D', 2200, '中山橋', 'zhongshan'),
       rest('逛廟會'), land('敦煌', 'D', 2200, '莫高窟', 'mogao'), FATE, land('烏魯木齊', 'D', 2300, '天山天池', 'tianshan'), land('天津', 'E', 2400, '天津之眼', 'tianjin'), stop('地鐵'), land('瀋陽', 'E', 2500, '瀋陽故宮', 'shenyang'), TAXES, land('哈爾濱', 'E', 2600, '聖索菲亞教堂', 'sofia'), land('北京', 'E', 2700, '萬里長城', 'greatwall'),
@@ -40,7 +40,7 @@ const MAPS = {
     trips: [[15, '搭上動車，直奔下一站。'], [36, '想去西湖走走，前進到杭州。'], [8, '想看大熊貓，前進到成都。']],
   },
   us: {
-    name: '美國', music: 'world', groups: { A: '太平洋岸', B: '陽光地帶', C: '國家公園', D: '西南', E: '中西部', F: '東岸' },
+    name: '美國', groups: { A: '太平洋岸', B: '陽光地帶', C: '國家公園', D: '西南', E: '中西部', F: '東岸' },
     tiles: [GO, land('西雅圖', 'A', 600, '太空針塔', 'needle'), FATE, land('波特蘭', 'A', 700, '胡德山', 'mount1'), land('舊金山', 'A', 800, '金門大橋', 'sf'), stop('太平洋鐵路', 'train'), land('洛杉磯', 'B', 1000, '好萊塢標誌', 'hollywood'), LUCK, land('聖地牙哥', 'B', 1200, '中途島號博物館', 'midway'), land('檀香山', 'B', 1400, '鑽石頭山', 'diamond'),
       CELL, land('大峽谷', 'C', 1500, '大峽谷', 'grandcanyon'), FATE, land('黃石公園', 'C', 1800, '老忠實噴泉', 'geyser'), land('優勝美地', 'C', 2000, '半圓丘', 'halfdome'), stop('地鐵'), land('洛磯山', 'C', 2000, '洛磯山脈', 'rockies'), LUCK, land('拉斯維加斯', 'D', 2100, '歡迎招牌', 'vegas'), land('鳳凰城', 'D', 2200, '索諾蘭沙漠', 'saguaro'),
       rest('逛市集'), land('丹佛', 'D', 2200, '紅岩公園', 'redrocks'), FATE, land('鹽湖城', 'D', 2300, '鹽湖城聖殿', 'temple'), land('芝加哥', 'E', 2400, '雲門', 'bean'), stop('州際公路'), land('聖路易斯', 'E', 2500, '大拱門', 'arch'), TAXES, land('達拉斯', 'E', 2600, '留尼旺塔', 'reunion'), land('休士頓', 'E', 2700, '太空中心', 'rocket'),

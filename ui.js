@@ -17,11 +17,11 @@ let myId = load('id', ''); if (!myId) { myId = Math.random().toString(36).slice(
 let muted = load('mute', '') === '1', music = load('bgm', '1') === '1', ac, blocked = false;
 // iPad／iPhone 的靜音模式會把網頁音效關掉；標明這是「播放」就不受影響（Safari 16.4 起）
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-// 配樂：Gemini 生成；沒有專屬曲目的地圖沿用世界之旅（頭尾已經接好，直接循環）
+// 配樂：Gemini 生成，每張地圖一首（頭尾已經接好，直接循環）
 const bgm = new Audio(); bgm.loop = true; bgm.volume = 0.32; bgm.preload = 'none';
 function playMusic() {
   const on = music && !TEST && (S.phase !== 'lobby' || tv()) && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
-    src = `audio/${MAPS[MAP].music || MAP}.mp3`;
+    src = `audio/${MAP}.mp3`;
   if (!bgm.src.endsWith(src)) bgm.src = src;
   bgm.volume = tv() ? 0.85 : 0.32; // 接電視要大聲一點
   const told = b => { if (b !== blocked) { blocked = b; labels(); } };
@@ -59,7 +59,7 @@ function send(a, t) {
 // ── 多人連線：房主的瀏覽器跑遊戲，其他人用 PeerJS（WebRTC）連進來，只送操作、只收狀態 ──
 // ponytail: 只有 STUN、沒有 TURN，嚴格的公司／公部門網路可能連不上；要更穩再加 TURN 伺服器
 const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', pin: '', needPin: '', busy: false };
-let rejoinTimer = 0, tries = 0;
+let rejoinTimer = 0, tries = 0, badPin = 0; // badPin＝上次有人輸錯重連數字的時間
 const PREFIX = 'huandao-room-', link = () => `${location.origin}${location.pathname}?room=${NET.code}`;
 const lib = (src, get) => get() ? Promise.resolve(get()) : new Promise((ok, no) => {
   const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/' + src; s.onload = () => ok(get()); s.onerror = () => no(new Error('load')); document.head.append(s);
@@ -110,7 +110,8 @@ function onConnect(conn) {
   const meta = conn.metadata || {}; conn.uid = String(meta.id || ''); conn.who = cleanName(meta.name); conn.pin = String(meta.pin || '').replace(/\D/g, '').slice(0, 4);
   conn.on('open', () => {
     conn.lastSeen = Date.now();
-    let seat, needPin = false;
+    let seat, needPin = false, wait = false;
+    const online = i => [...NET.conns.values()].includes(i);
     if (S.phase === 'lobby') {
       let old = null;
       if (conn.uid) NET.conns.forEach((s, c) => { if (c.uid === conn.uid) old = c; });
@@ -118,9 +119,10 @@ function onConnect(conn) {
       else { const taken = new Set(NET.conns.values()); seat = [0, 1, 2, 3, 4, 5].find(i => (i || tv()) && i < L.count && !taken.has(i)); }
     } else { // 同一台裝置斷線回來，或輸入 4 碼重連數字，坐回原位
       seat = S.ps.findIndex(p => conn.uid && p.uid === conn.uid);
-      if (seat < 0 && conn.pin) {
-        seat = S.ps.findIndex(p => p.pin && p.pin === conn.pin);
-        if (seat >= 0 && conn.uid) S.ps[seat].uid = conn.uid;
+      if (seat < 0 && conn.pin) { // 只能坐回斷線的座位；輸錯後 3 秒內不再比對，免得 4 碼被一路猜中
+        wait = Date.now() - badPin < 3000;
+        if (!wait) seat = S.ps.findIndex((p, i) => p.pin === conn.pin && !online(i));
+        if (seat >= 0) { if (conn.uid) S.ps[seat].uid = conn.uid; } else if (!wait) badPin = Date.now();
       }
       if (seat >= 0) {
         NET.conns.forEach((s, c) => { if (s === seat) { NET.conns.delete(c); c.close(); } });
@@ -128,11 +130,11 @@ function onConnect(conn) {
         if (idleAuto && idleAuto.seat === seat) idleAuto = null;
       } else {
         seat = null;
-        needPin = S.ps.some(p => p.pin && !p.human);
+        needPin = !!conn.pin || S.ps.some((p, i) => p.pin && !online(i));
       }
     }
     if (seat == null) {
-      if (needPin) conn.send({ k: 'needPin', msg: conn.pin ? '重連數字不對，請確認後再試' : '遊戲已經開始，請輸入該座位的 4 碼重連數字' });
+      if (needPin) conn.send({ k: 'needPin', msg: wait ? '剛剛有人輸錯重連數字，請等幾秒再試' : conn.pin ? '重連數字不對，或那個座位還在線上。剛斷線的話，請等一分多鐘再試' : '遊戲已經開始，請輸入該座位的 4 碼重連數字' });
       else conn.send({ k: 'full', msg: S.phase === 'lobby' ? '房間滿了，請房主把總人數調高' : '遊戲已經開始，請等這局結束再加入' });
       setTimeout(() => conn.close(), 800);
       return;
@@ -263,11 +265,13 @@ $('go-btn').onclick = start;
 function start() {
   const names = lobbyNames(), bots = ['阿福', '小珍', '阿海', '美玉', '大樹', '天天'], uid = {}; let b = 0;
   NET.conns.forEach((s, c) => { uid[s] = c.uid; });
+  const gone = NET.role === 'host' && S.ps ? S.ps.map((p, i) => p.pin && uid[i] == null ? p : null) : []; // 再玩一局時還沒連回來的人：座位和重連數字都留著
+  gone.forEach((p, i) => { if (p) names[i] = p.name; });
   if (TEST) names.fill(''); else if (NET.role !== 'host') names[0] = cleanName($('name').value) || '玩家';
   while (names.length < L.count) names.push('');
   newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv() && !TEST) || uid[i] != null })), L.limit, L.map);
-  const usedPins = new Set(), makePin = () => { let v; do { v = String(1000 + Math.floor(Math.random() * 9000)); } while (usedPins.has(v)); usedPins.add(v); return v; };
-  S.ps.forEach((p, i) => { if (uid[i]) { p.uid = uid[i]; p.pin = makePin(); } });
+  const usedPins = new Set(gone.map(p => p?.pin)), makePin = () => { let v; do { v = String(1000 + Math.floor(Math.random() * 9000)); } while (usedPins.has(v)); usedPins.add(v); return v; };
+  S.ps.forEach((p, i) => { if (uid[i]) { p.uid = uid[i]; p.pin = makePin(); } else if (gone[i]) { p.uid = gone[i].uid; p.pin = gone[i].pin; } });
   beep([523, 0], [659, .1], [784, .2, .2]); changed();
 }
 function renderLobby() {

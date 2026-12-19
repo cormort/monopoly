@@ -83,6 +83,13 @@ for (let i = 1; i < E.SIZE; i++) if (i % E.SIDE && i !== 1 && i !== 2) s.blocks[
 { const seq = [0.5, 0.9]; E.rand = () => seq.shift() ?? 0.9; E.tick(); assert.equal(s.god, null); assert.equal(s.round, 4); } dice();
 // 每塊地都有景點名稱，模型也真的在 board.glb 裡
 { const b = require('fs').readFileSync(__dirname + '/models/board.glb'), names = new Set(JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).nodes.map(n => n.name)); for (const m of Object.values(E.MAPS)) for (const x of m.tiles) if (x.k === 'land') assert(x.sight && names.has(x.mark), `${x.name} 缺景點模型 ${x.mark}`); }
+// 每張地圖都有自己的配樂，也都列在離線快取裡
+{ const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'); for (const id of Object.keys(E.MAPS)) assert(fs.existsSync(`${__dirname}/audio/${id}.mp3`) && sw.includes(`./audio/${id}.mp3`), `${id} 缺配樂`); }
+// 離線快取：Three.js 版本要和 index.html 一致；音檔只要求一段時要回 206
+{ const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), ver = t => t.match(/three@[\d.]+/)[0], ctx = { self: { addEventListener() {}, location: {} }, Response, Request, Set, URL };
+  assert.equal(ver(sw), ver(fs.readFileSync(__dirname + '/index.html', 'utf8'))); require('vm').runInNewContext(sw, ctx);
+  const get = async r => { const x = await ctx.ranged(new Request('http://x/', { headers: r ? { range: r } : {} }), new Response('0123456789')); return [x.status, await x.text(), x.headers.get('content-range')]; };
+  (async () => { for (const [r, want] of [['', [200, '0123456789', null]], ['bytes=0-1', [206, '01', 'bytes 0-1/10']], ['bytes=7-', [206, '789', 'bytes 7-9/10']], ['bytes=-3', [206, '789', 'bytes 7-9/10']], ['bytes=8-99', [206, '89', 'bytes 8-9/10']], ['bytes=10-', [416, '', 'bytes */10']]]) assert.deepEqual(await get(r), want, r); })(); }
 // 電腦想集滿同色：先出 1.5 倍，被拒絕後隔幾輪加到 2 倍，現金不夠會先領存款
 s = start(2, false); s.round = 9; s.own = { 1: { by: 0, lv: 0 }, 4: { by: 0, lv: 0 }, 3: { by: 1, lv: 0 } }; s.ps[0].cash = 4500; E.tick(); assert.equal(s.offer.price, 1050);
 s = start(2, false); s.ps[0].pos = 3; s.ps[0].tools = [2]; s.ps[0].cash = 5000; s.own[3] = { by: 1, lv: 0, pawn: true }; dice(1, 2); E.tick(); assert.equal(s.step, 'moving'); assert.equal(s.ps[0].tools.length, 1);
