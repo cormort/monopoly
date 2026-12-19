@@ -1,0 +1,17 @@
+# 環遊大富翁
+
+3D 線上大富翁：<https://cormort.github.io/monopoly/>
+
+- 三張地圖：台灣環島、日本列島、世界之旅，每塊地都有當地著名景點。
+- 一個人跟電腦玩，或開房間讓朋友掃 QR code 加入（2–6 人）。
+- 接電視玩：平板按「這台當大螢幕，大家用手機玩」，再投影到電視。
+- 地產、銀行、道具卡、神明、機會與命運。
+
+## 開發
+
+純靜態網頁，用任何靜態伺服器打開 `index.html` 就能跑。
+
+- `engine.js` 規則、`ui.js` 介面與連線、`scene.js` 3D 棋盤
+- `node test.js` 檢查規則
+- `blender -b --factory-startup -P build_models.py` 重建 `models/board.glb`
+- 配樂由 Google Gemini 生成

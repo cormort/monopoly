@@ -1,17 +1,29 @@
+// 3D 場景（scene.js）會把自己的功能掛進來；它載不到時遊戲照樣能用按鈕玩
+const View = { sync() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, ready() {}, fail() {} };
+const PLAYER = ['#3d4150', '#b8702f', '#1f62d6', '#e3a012', '#12907f', '#7f45d6'];
 {
 // ── 共用 ──
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const COLORS = ['#34343c', '#b06a2c', '#1f5fd0', '#d98a0c', '#0f8577', '#7a3fd0'], TOKENS = ['黑熊', '珍奶', '藍鵲', '鳳梨', '機車', '天燈'];
 const load = (k, d) => { try { return localStorage.getItem('huandao.' + k) ?? d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem('huandao.' + k, v); } catch (e) {} };
 const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 8);
-const use = id => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
-let ME = 0, L = { count: 4, limit: 20, names: [] };
+let ME = 0, L = { count: 4, limit: 20, map: 'tw', tv: false, names: [] };
+const tv = () => NET.role === 'host' && L.tv; // 這台只當大螢幕（平板接電視），不佔座位，大家用手機玩
 let myId = load('id', ''); if (!myId) { myId = Math.random().toString(36).slice(2) + Date.now().toString(36); save('id', myId); }
 
 // ── 音效 ──
-let muted = load('mute', '') === '1', ac;
+let muted = load('mute', '') === '1', music = load('bgm', '1') === '1', ac;
+// 配樂：Gemini 生成，每張地圖一首（頭尾已經接好，直接循環）
+const bgm = new Audio(); bgm.loop = true; bgm.volume = 0.32; bgm.preload = 'none';
+function playMusic() {
+  const on = music && S.phase !== 'lobby' && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
+    src = `audio/${MAP}.mp3`;
+  if (!bgm.src.endsWith(src)) bgm.src = src;
+  if (on && bgm.paused) bgm.play().catch(() => {}); // 瀏覽器要先有點擊才准播，下次點擊會再試
+  if (!on) bgm.pause();
+}
+addEventListener('pointerdown', () => setTimeout(playMusic, 0)); document.addEventListener('visibilitychange', playMusic);
 function beep(...notes) {
   if (muted) return;
   try {
@@ -25,11 +37,12 @@ const IDLE = 60000; // 多人時真人這麼久沒動作，由電腦代走，免
 let timer;
 function schedule() {
   clearTimeout(timer);
-  if (S.phase !== 'play' || NET.role === 'client') return;
-  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, S.step === 'moving' ? 650 + Math.abs(S.steps) * 170 : S.step === 'next' ? 700 : S.step === 'card' ? 2600 : 900);
-  else if (NET.conns.size) timer = setTimeout(() => { say(`${cur().name} 太久沒動作，這一步由電腦代走。`); tick(true); changed(); }, IDLE);
+  if (S.phase !== 'play' || NET.role === 'client' || away()) return;
+  if (needsTick()) timer = setTimeout(() => { tick(); changed(); }, S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900);
+  else if (NET.conns.size) timer = setTimeout(() => { say(`${actor().name} 太久沒動作，這一步由電腦代走。`); tick(true); changed(); }, IDLE);
 }
-function changed() { schedule(); netSync(); render(); }
+const away = () => tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完
+function changed() { if (NET.role !== 'client') ME = tv() ? -1 : 0; schedule(); netSync(); render(); }
 function send(a, t) {
   if (NET.role === 'client') { if (NET.conn && NET.conn.open) NET.conn.send({ k: 'act', a, t }); return; }
   if (act(ME, a, t)) changed();
@@ -57,13 +70,13 @@ function netReset(msg) {
   ME = 0; S = { phase: 'lobby' }; clearTimeout(timer); $('qr').innerHTML = '';
   error(msg); render();
 }
-async function netHost() {
-  NET.busy = true; error(); render();
+async function netHost(big) {
+  NET.busy = true; L.tv = big; error(); render();
   let Peer; try { Peer = await loadPeer(); } catch (e) { return netReset('載入連線元件失敗，請檢查網路'); }
   const open = left => {
     NET.code = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
     const peer = NET.peer = new Peer(PREFIX + NET.code);
-    peer.on('open', () => { Object.assign(NET, { busy: false, role: 'host' }); error(); render(); makeQr(); });
+    peer.on('open', () => { Object.assign(NET, { busy: false, role: 'host' }); error(); changed(); makeQr(); });
     peer.on('connection', onConnect);
     peer.on('disconnected', () => { if (NET.peer === peer && !peer.destroyed) peer.reconnect(); });
     peer.on('error', e => {
@@ -84,10 +97,10 @@ function onConnect(conn) {
     conn.lastSeen = Date.now();
     let seat;
     if (S.phase === 'lobby') {
-      const taken = new Set(NET.conns.values()); seat = [1, 2, 3, 4, 5].find(i => i < L.count && !taken.has(i));
+      const taken = new Set(NET.conns.values()); seat = [0, 1, 2, 3, 4, 5].find(i => (i || tv()) && i < L.count && !taken.has(i));
     } else { // 同一台裝置斷線回來，坐回原位
       seat = S.ps.findIndex(p => conn.uid && p.uid === conn.uid);
-      if (seat > 0) {
+      if (seat >= 0) {
         NET.conns.forEach((s, c) => { if (s === seat) { NET.conns.delete(c); c.close(); } });
         if (!S.ps[seat].human) { S.ps[seat].human = true; if (S.phase === 'play') say(`${S.ps[seat].name} 回來了。`); }
       } else seat = null;
@@ -112,36 +125,48 @@ function onLeave(conn) {
   changed();
 }
 function lobbyNames() {
-  const n = Array(L.count).fill(''); n[0] = cleanName($('name').value) || '房主';
+  const n = Array(L.count).fill(''); if (!tv()) n[0] = cleanName($('name').value) || '房主';
   NET.conns.forEach((s, c) => { n[s] = c.who || `玩家 ${s + 1}`; });
   return n;
 }
 function netSync() {
   if (NET.role !== 'host') return;
   L.names = lobbyNames();
-  // 裝置代號是回到座位的憑據，不能傳給別人
-  const pub = S.ps ? { ...S, ps: S.ps.map(({ uid, ...p }) => p) } : S;
+  // 裝置代號是回到座位的憑據、牌堆順序是還沒公開的事，都不能傳給別人
+  const pub = S.ps ? { ...S, deck: null, ps: S.ps.map(({ uid, ...p }) => p) } : S;
   NET.conns.forEach((seat, c) => c.open && c.send({ k: 'state', seat, S: pub, L }));
 }
-async function netJoin(code) {
+// 手機鎖屏或換網路會斷線：畫面回到前景就自動連回原位，試 3 次
+const LOST = '連線中斷了，按「加入」可以回到原本的座位'; let tries = 0;
+function rejoin(code) {
+  if (document.hidden) return document.addEventListener('visibilitychange', () => rejoin(code), { once: true });
+  if (tries++ < 3) setTimeout(() => netJoin(code), 1000);
+}
+async function netJoin(code, left = 2) {
   if (NET.busy || NET.role) return;
   NET.busy = true; NET.code = code; error(); render();
   let Peer; try { Peer = await loadPeer(); } catch (e) { return netReset('載入連線元件失敗，請檢查網路'); }
   const peer = NET.peer = new Peer();
-  setTimeout(() => { if (NET.peer === peer && NET.busy) netReset('連不上房主的裝置。請重新整理再試，或換個網路（例如手機熱點）'); }, 20000);
+  setTimeout(() => { // 配對訊息偶爾會漏掉：換一條新連線再試，都不行才放棄
+    if (NET.peer !== peer || !NET.busy) return;
+    if (!left) return netReset('連不上房主的裝置。請重新整理再試，或換個網路（例如手機熱點）');
+    Object.assign(NET, { peer: null, conn: null, busy: false }); peer.destroy(); netJoin(code, left - 1);
+  }, 9000);
   peer.on('open', () => {
     const conn = NET.conn = peer.connect(PREFIX + code, { reliable: true, metadata: { id: myId, name: cleanName($('name').value) } });
     let why = '';
-    conn.on('open', () => { Object.assign(NET, { busy: false, role: 'client', lastSeen: Date.now() }); history.replaceState(null, '', `?room=${code}`); render(); });
+    conn.on('open', () => { tries = 0; Object.assign(NET, { busy: false, role: 'client', lastSeen: Date.now() }); history.replaceState(null, '', `?room=${code}`); render(); });
     conn.on('data', m => {
       NET.lastSeen = Date.now();
       if (!m || typeof m !== 'object') return;
       if (m.k === 'bye') return netReset('房主關閉了房間');
       if (m.k === 'full') { why = String(m.msg); return; }
       if (m.k !== 'state' || !m.S || !m.L || !Number.isInteger(m.seat)) return;
+      const map = m.S.map || m.L.map;
+      if (!useMap(map)) return netReset('房主的遊戲版本不同，請重新整理再加入');
       ME = m.seat; S = m.S; L = m.L; render();
     });
-    conn.on('close', () => { if (NET.conn === conn) netReset(why || '連線中斷了，按「加入」可以回到原本的座位'); });
+    conn.on('close', () => { if (NET.conn === conn) { netReset(why || LOST); if (!why) rejoin(code); } });
   });
   peer.on('error', e => { if (NET.peer === peer) netReset(e.type === 'peer-unavailable' ? `找不到房間 ${code}，請確認代碼` : '連線失敗：' + e.type); });
 }
@@ -151,19 +176,29 @@ addEventListener('beforeunload', e => { if (S.phase === 'play' && NET.role !== '
 setInterval(() => {
   const now = Date.now();
   if (NET.role === 'host') NET.conns.forEach((_, c) => { if (now - c.lastSeen > 75000) { c.close(); onLeave(c); } else if (c.open) c.send({ k: 'ping' }); });
-  if (NET.role === 'client') { if (now - NET.lastSeen > 75000) netReset('連線中斷了，按「加入」可以回到原本的座位'); else if (NET.conn.open) NET.conn.send({ k: 'ping' }); }
+  if (NET.role === 'client') { if (now - NET.lastSeen > 75000) { const code = NET.code; netReset(LOST); rejoin(code); } else if (NET.conn.open) NET.conn.send({ k: 'ping' }); }
 }, 5000);
+
+// 遊戲中或開著房間時不讓螢幕自動關閉；房主的裝置一休眠，整個房間就斷了
+let lock = null;
+async function keepAwake() {
+  const on = !document.hidden && (NET.role || S.phase === 'play');
+  if (on && !lock && navigator.wakeLock) { lock = 1; try { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } catch (e) { lock = null; } }
+  else if (!on && lock && lock.release) lock.release();
+}
+document.addEventListener('visibilitychange', keepAwake);
 
 // ── 大廳 ──
 const pick = (id, opts, key) => {
   $(id).innerHTML = opts.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('');
-  $(id).onclick = e => { const v = e.target.dataset.v; if (v == null) return; L[key] = +v; save(key, v); changed(); };
+  $(id).onclick = e => { const v = e.target.dataset.v; if (v == null) return; L[key] = key === 'map' ? v : +v; if (key === 'map') useMap(v); save(key, v); changed(); };
 };
 pick('count', [2, 3, 4, 5, 6].map(n => [n, `${n} 人`]), 'count');
+pick('map', Object.entries(MAPS).map(([k, m]) => [k, m.name]), 'map');
 pick('limit', [[10, '10 輪'], [20, '20 輪'], [0, '剩一人']], 'limit');
-L.count = +load('count', 4) || 4; L.limit = +load('limit', 20);
+L.count = +load('count', 4) || 4; L.limit = +load('limit', 20); L.map = useMap(load('map', 'tw')) ? MAP : 'tw';
 $('name').value = load('name', ''); $('name').oninput = () => { save('name', cleanName($('name').value)); if (NET.role === 'host') changed(); };
-$('host').onclick = netHost; $('leave').onclick = () => netReset('');
+$('host').onclick = () => netHost(false); $('host-tv').onclick = () => netHost(true); $('leave').onclick = () => netReset('');
 $('join').onsubmit = e => { e.preventDefault(); const v = $('room-in').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length === 4) netJoin(v); else error('房間代碼是 4 個英數字'); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(link()); $('copy').textContent = '已複製'; } catch (e) { prompt('複製這個連結', link()); } setTimeout(() => { $('copy').textContent = '複製邀請連結'; }, 2000); };
 $('go-btn').onclick = start;
@@ -172,128 +207,191 @@ function start() {
   NET.conns.forEach((s, c) => { uid[s] = c.uid; });
   if (NET.role !== 'host') names[0] = cleanName($('name').value) || '玩家';
   while (names.length < L.count) names.push('');
-  newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: i === 0 || uid[i] != null })), L.limit);
+  newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv()) || uid[i] != null })), L.limit, L.map);
   S.ps.forEach((p, i) => { if (uid[i]) p.uid = uid[i]; });
-  shown = []; beep([523, 0], [659, .1], [784, .2, .2]); changed();
+  beep([523, 0], [659, .1], [784, .2, .2]); changed();
 }
 function renderLobby() {
   const host = NET.role === 'host', client = NET.role === 'client', most = Math.max(1, ...NET.conns.values()) + 1;
-  for (const [id, k] of [['count', 'count'], ['limit', 'limit']]) [...$(id).children].forEach(b => { b.setAttribute('aria-pressed', +b.dataset.v === L[k]); b.disabled = client || (id === 'count' && +b.dataset.v < most); });
+  for (const [id, k] of [['count', 'count'], ['limit', 'limit'], ['map', 'map']]) [...$(id).children].forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === String(L[k])); b.disabled = client || (id === 'count' && +b.dataset.v < most); });
   $('room').hidden = !NET.role; $('qr').hidden = client; $('code').textContent = NET.code;
+  $('qr').dataset.code = NET.code; $('name').parentElement.hidden = tv(); $('host-tv').disabled = NET.busy;
   $('copy').hidden = client; $('multi').hidden = !!NET.role; $('name').disabled = client; $('host').disabled = NET.busy;
   $('host').textContent = NET.busy ? '連線中…' : '開房間找朋友玩';
   if (!NET.role && NET.code && !$('room-in').value) $('room-in').value = NET.code;
   const names = host ? lobbyNames() : L.names;
-  $('who').textContent = NET.role ? `已入座：${names.filter(Boolean).join('、')}。${client ? '等房主開始遊戲。' : '朋友掃 QR code 或輸入代碼就能加入。'}` : '';
-  $('go-btn').hidden = client; $('go-btn').disabled = NET.busy;
+  $('who').textContent = NET.role ? `${names.some(Boolean) ? `已入座：${names.filter(Boolean).join('、')}。` : '還沒有人加入。'}${client ? '等房主開始遊戲。' : tv() ? '用手機掃 QR code 加入，到齊後按「開始遊戲」。' : '朋友掃 QR code 或輸入代碼就能加入。'}` : '';
+  $('go-btn').hidden = client; $('go-btn').disabled = NET.busy || (tv() && !NET.conns.size);
   $('go-btn').textContent = host ? '開始遊戲' : '自己跟電腦玩';
 }
 
-// ── 棋盤 ──
-const at = i => i < 8 ? [8, 8 - i] : i < 15 ? [15 - i, 1] : i < 22 ? [1, i - 13] : [i - 20, 8]; // [列, 欄]，從右下角順時針
-const ICON = { go: 'go', luck: 'luck', fate: 'fate', tax: 'tax', jail: 'jail', arrest: 'arrest', rest: 'rest', stop: 'stop' };
-const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-$('board').innerHTML = TILES.map((x, i) => { const [r, c] = at(i);
-  return `<button class="tile ${x.k === 'land' ? '' : i % 7 ? 'spec' : 'corner'}" data-t="${i}" style="grid-area:${r}/${c};${x.g ? `--g:var(--${x.g})` : ''}">${x.g ? '<span class="band"></span>' : `<svg class="ic" aria-hidden="true"><use href="#${i === 24 ? 'plane' : ICON[x.k]}"/></svg>`}<span class="nm">${x.name}</span>${x.g ? `<span class="pr">${x.price.toLocaleString('en-US')}</span>` : ''}<span class="own" hidden></span></button>`; }).join('')
-  + `<div id="mid"><svg aria-hidden="true"><use href="#scene"/></svg><div id="dice"></div><div id="say"><b id="title" aria-live="polite"></b><p id="sub"></p><div id="acts"></div></div></div>`;
-$('board').onclick = e => { const a = e.target.closest('[data-a]'), t = e.target.closest('[data-t]'); if (a) onAct(a.dataset.a); else if (t) showDeed(+t.dataset.t); };
-function onAct(a) {
-  if (a === 'again') return start();
-  if (a === 'lobby') return backToLobby();
-  send(a);
-}
+// ── 遊戲介面 ──
+View.onTile = t => { if (S.phase !== 'lobby') openSheet('deed', t); };
+View.onHop = t => beep([420 + t * 13, 0, .05]);
+View.ready = () => { $('loading').hidden = true; View.sync(S, ME); };
+View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
+$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a); };
 function backToLobby() { if (NET.role === 'client') return netReset(''); S = { phase: 'lobby' }; changed(); }
 
-// 棋子一格一格走到定位
-let shown = [], walker;
-function stepTokens() {
-  let more = false;
-  S.ps.forEach((p, i) => {
-    if (shown[i] == null) shown[i] = p.pos;
-    if (shown[i] === p.pos) return;
-    const far = (p.pos - shown[i] + 28) % 28, active = i === S.turn && S.step === 'moving' && S.steps;
-    shown[i] = !active ? p.pos : S.steps < 0 ? (shown[i] + 27) % 28 : (shown[i] + 1) % 28;
-    if (active && far) beep([440 + shown[i] * 12, 0, .05]);
-    if (shown[i] !== p.pos) more = true;
-  });
-  placeTokens();
-  walker = more ? setTimeout(stepTokens, 170) : null;
-}
-function placeTokens() {
-  S.ps.forEach((p, i) => {
-    let el = $('tok' + i);
-    if (!el) { el = document.createElement('div'); el.id = 'tok' + i; el.className = 'tok'; el.innerHTML = use('t' + i); $('board').append(el); }
-    el.hidden = p.out; el.classList.toggle('turn', i === S.turn && S.phase === 'play');
-    const mates = S.ps.filter(q => !q.out && shown[q.id] === shown[i]).map(q => q.id), k = mates.indexOf(i), [r, c] = at(shown[i]), one = mates.length === 1;
-    el.style.left = `${(c - 1) * 12.5 + (one ? 3 : .2 + (k % 3) * 2.9)}%`; el.style.top = `${(r - 1) * 12.5 + (TILES[shown[i]].g ? 6 - (k > 2 ? 3 : 0) : .3 + (k > 2 ? 3 : 0))}%`; // 地的名字在上面，其他格的名字在下面，都別蓋到
-  });
-  document.querySelectorAll('.tok').forEach(el => { if (+el.id.slice(3) >= S.ps.length) el.remove(); });
-}
-function showDeed(t) {
-  const x = TILES[t], o = S.own && S.own[t], d = $('deed'), mult = inflation();
-  if (!x.price) return;
-  const full = o && fullSet(t), n = o ? ownedBy(o.by).filter(y => TILES[y].k === 'stop').length : 1;
-  const rows = x.k === 'stop' ? [1, 2, 3].map(k => [`擁有 ${k} 個車站`, rentAt(t, 0, 0, k) * mult, o && n === k]) : LV_NAME.map((nm, lv) => [nm, rentAt(t, lv, full, 0) * mult, o && o.lv === lv]);
-  const canSell = o && o.by === ME && S.turn === ME && S.step === 'debt';
-  d.style.setProperty('--g', x.g ? `var(--${x.g})` : 'var(--sun)');
-  d.innerHTML = `<h2 class="${x.g ? 'w' : ''}">${x.name}</h2><div><p>${x.g ? `${GROUPS[x.g]}・` : ''}地價 ${money(x.price)}${x.cost ? `・蓋一棟 ${money(x.cost)}` : ''}</p><p>${o ? `地主：${esc(S.ps[o.by].name)}${full ? '（集滿同色，過路費加倍）' : ''}` : '還沒有人買'}</p>
-    <table>${rows.map(([a, b, now]) => `<tr class="${now ? 'now' : ''}"><td>${a}${now ? '（目前）' : ''}</td><td>${money(b)}</td></tr>`).join('')}</table>
-    ${canSell ? `<button class="go" id="sell">${o.lv ? `拆賣一棟，拿回 ${money(x.cost / 2)}` : `賣掉，拿回 ${money(x.price / 2)}`}</button><p>&nbsp;</p>` : ''}<button id="close">關閉</button></div>`;
-  d.querySelector('#close').onclick = () => d.close();
-  if (canSell) d.querySelector('#sell').onclick = () => { d.close(); send('sell', t); };
-  if (!d.open) d.showModal();
-}
-$('deed').onclick = e => { if (e.target === $('deed')) $('deed').close(); };
-
-// 中央：現在輪到誰、發生什麼事、可以按什麼
-function prompt_() {
-  const p = cur(), mine = S.turn === ME, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off) => `<button data-a="${a}" class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
+// 現在輪到誰、發生什麼事、可以按什麼
+function status() {
+  const p = cur(), mine = actor().id === ME, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off) => `<button data-a="${a}" class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
+  if (away()) return ['等玩家連回來', '所有手機都斷線了，遊戲先暫停。重新打開手機上的遊戲就會繼續。', ''];
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
   const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '';
-  if (S.step === 'card') return [S.card.deck === 'luck' ? '機會' : '命運', CARDS[S.card.deck][S.card.i].t, mine ? b('ok', '知道了', 1) : ''];
-  if (!mine) return [`輪到 ${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在賣地籌錢` : news, ''];
-  if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會（共 3 次，第三次沒擲中要付 ${money(BAIL)}）`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
-  if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', '', b('roll', '擲骰子', 1)];
+  if (S.step === 'offer') { const o = S.offer, q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, '']; }
+  if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : ''];
+  if (!mine) return [`輪到${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, ''];
+  if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
+  if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲骰子', 1)];
   if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(inflation() * rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
   if (S.step === 'build') { const o = S.own[p.pos]; return [`${x.name}要${o.lv === MAX_LV - 1 ? '蓋飯店' : '加蓋房子'}嗎？`, `費用 ${money(x.cost)}，過路費 ${money(rentOf(p.pos))} → ${money(inflation() * rentAt(p.pos, o.lv + 1, fullSet(p.pos), 0))}。`, b('build', '蓋', 1) + b('pass', '先不要')]; }
-  if (S.step === 'debt') return [`要付 ${money(S.debt.amt)}，還差 ${money(S.debt.amt - p.cash)}`, '點棋盤上你的地，選擇拆房子或賣地。', ''];
-  return ['', news, ''];
+  if (S.step === 'debt') return [`還差 ${money(S.debt.amt - p.cash)}`, `要付 ${money(S.debt.amt)}。領存款、貸款、典當或賣地都可以，籌到就自動付清。`, b('raise', '處理地產', 1) + b('bank', '去銀行')];
+  return [S.step === 'moving' ? '前進中' : '', news, ''];
 }
-let lastRoll = 0, lastLog = '', lastActs = '', lastTurnKey = '';
-function renderGame() {
-  if (lastRoll !== S.id + '/' + S.rollN) {
-    lastRoll = S.id + '/' + S.rollN;
-    $('dice').innerHTML = S.dice.map(d => `<div class="die" role="img" aria-label="${+d}">${Array.from({ length: 9 }, (_, i) => `<i class="${(PIPS[d] || []).includes(i) ? d === 1 || d === 4 ? 'r' : '' : 'n'}"></i>`).join('')}</div>`).join('');
-    $('dice').classList.remove('rolling'); void $('dice').offsetWidth;
-    if (S.rollN) { $('dice').classList.add('rolling'); beep([200, 0, .04], [260, .08, .04], [220, .16, .04]); }
+
+// ── 地產、銀行、地契、紀錄面板 ──
+let sheet = null, sheetHtml = '', bankOp = 'save', bankAmt = null;
+const sheetEl = $('sheet');
+function openSheet(kind, t) { sheet = { kind, t }; sheetHtml = ''; bankAmt = null; if (kind === 'bank') bankOp = S.step === 'debt' ? (S.ps[ME].save ? 'take' : 'borrow') : 'save'; renderSheet(); if (!sheetEl.open) sheetEl.showModal(); }
+const closeSheet = () => { sheet = null; if (sheetEl.open) sheetEl.close(); };
+sheetEl.onclose = () => { sheet = null; };
+sheetEl.onclick = e => {
+  if (e.target === sheetEl) return closeSheet();
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.x != null) return closeSheet();
+  if (b.dataset.tile != null) return openSheet('deed', +b.dataset.tile);
+  if (b.dataset.op) { bankOp = b.dataset.op; bankAmt = null; return renderSheet(); }
+  if (b.dataset.bank) { const n = Math.round(bankAmt); bankAmt = null; return send(bankOp, n); }
+  if (b.dataset.use) { const i = +b.dataset.use, pick = sheetEl.querySelector(`[data-pick="${i}"]`), n = i + 10 * (pick ? +pick.value : 0); closeSheet(); return send('use', n); }
+  if (b.dataset.do) send(b.dataset.do, +b.dataset.n);
+};
+sheetEl.oninput = e => { if (e.target.id !== 'amt') return; const m = +e.target.max; bankAmt = Math.min(m, +e.target.value); $('amt-n').textContent = money(bankAmt); $('amt-go').disabled = !bankAmt; };
+const can = a => S.phase === 'play' && actor().id === ME && (ALLOWED[S.step] || []).includes(a);
+const gcol = t => TILES[t].g ? `var(--${TILES[t].g})` : '#6fa5aa';
+// 這塊地現在能做的事；做不到的說明原因，不要只給灰色按鈕
+function lotOps(t) {
+  const o = S.own[t], x = TILES[t], p = S.ps[ME], b = (a, n, txt, off, why) => `<button data-do="${a}" data-n="${n}" ${off ? `disabled title="${why || ''}"` : ''}>${txt}${off && why ? `（${why}）` : ''}</button>`;
+  if (!o || !p || p.out) return '';
+  if (o.by !== ME) {
+    if (!can('offer')) return '';
+    if (o.pawn) return '<span class="note">典當中，不能收購</span>'; if (S.offered) return '<span class="note">這回合已經出過價</span>';
+    return OFFER_X.map((m, k) => b('offer', t + 100 * k, `出價 ${money(landWorth(t) * m)}`, p.cash < landWorth(t) * m, '現金不夠')).join('');
   }
-  document.querySelectorAll('.tile').forEach((el, i) => {
-    const o = S.own[i], own = el.querySelector('.own'), band = el.querySelector('.band');
-    el.classList.toggle('mine', !!o); own.hidden = !o; if (o) el.style.setProperty('--o', COLORS[o.by]);
-    el.classList.toggle('here', S.phase === 'play' && i === cur().pos && ['buy', 'build'].includes(S.step));
-    if (band) band.innerHTML = !o ? '' : o.lv === MAX_LV ? '<i class="hs hotel"></i>' : '<i class="hs"></i>'.repeat(Math.max(0, Math.min(3, o.lv)));
-    el.setAttribute('aria-label', TILES[i].name + (o ? `，地主 ${S.ps[o.by].name}，${LV_NAME[o.lv]}` : ''));
-  });
-  const [title, sub, acts] = prompt_();
-  $('title').innerHTML = title; $('title').hidden = !title; $('sub').innerHTML = sub;
-  if (acts !== lastActs) $('acts').innerHTML = lastActs = acts; // 沒變就不重畫，鍵盤焦點才不會跑掉
-  const key = `${S.id}/${S.turns}`; if (key !== lastTurnKey) { lastTurnKey = key; if (S.turn === ME && S.phase === 'play') beep([659, 0], [880, .1, .15]); }
-  $('round').textContent = `第 ${Math.min(S.round, S.limit || Infinity)} 輪${S.limit ? `／共 ${S.limit} 輪` : ''}${inflation() > 1 ? `・過路費 ×${inflation()}` : ''}`;
-  $('ps').innerHTML = S.ps.map((p, i) => `<div class="pl ${i === S.turn && S.phase === 'play' ? 'turn' : ''} ${p.out ? 'out' : ''}" style="--o:${COLORS[i]}">${use('t' + i)}<div><div class="n">${esc(p.name)}${i === ME ? '（你）' : ''}</div><small>${p.out ? '破產' : `${ownedBy(i).length} 塊地・總資產 ${money(worth(i))}`}${p.jail ? '・在看守所' : ''}${p.free ? `・交保卡 ${+p.free}` : ''}</small></div><div class="c">${p.out ? '' : money(p.cash)}</div></div>`).join('');
+  const r = [];
+  if (can('up') && canBuild(t) && fullSet(t)) r.push(b('up', t, `加蓋 ${money(x.cost)}`, S.built || p.cash < x.cost, S.built ? '這回合蓋過了' : '現金不夠'));
+  if (can('down') && o.lv) r.push(b('down', t, `拆一棟，拿回 ${money(x.cost / 2)}`));
+  if (can('pawn') && !o.lv && !o.pawn) r.push(b('pawn', t, `典當，拿 ${money(pawnPay(t))}`));
+  if (can('redeem') && o.pawn) r.push(b('redeem', t, `贖回 ${money(redeemCost(t))}`, p.cash < redeemCost(t), '現金不夠'));
+  if (can('drop') && !o.lv) r.push(b('drop', t, `賣掉，拿 ${money(resale(t))}`));
+  return r.join('');
+}
+const lot = t => { const o = S.own[t], x = TILES[t]; return `<div class="lot" style="--g:${gcol(t)}"><div><span class="name">${x.name}</span> <span class="note">${o.by === ME ? '' : esc(S.ps[o.by].name) + '・'}${o.pawn ? '典當中' : x.cost ? LV_NAME[o.lv] : '車站'}${o.by === ME && x.g && fullSet(t) ? '・已集滿' : ''}</span></div><div>${o.pawn ? '收不到過路費' : `過路費 ${money(rentOf(t))}`}</div><div class="ops">${lotOps(t)}</div></div>`; };
+const head = (title, g) => `<div class="dh ${g ? 'w' : ''}" style="${g ? `--g:${g}` : ''}"><h2 id="sheet-t">${title}</h2><button data-x>關閉</button></div><div class="db">`;
+const when = () => S.phase !== 'play' || S.ps[ME].out ? '' : S.step === 'debt' && S.turn === ME ? `<p class="err">還差 ${money(S.debt.amt - S.ps[ME].cash)}，籌到就自動付清。</p>` : can('save') ? '' : '<p class="note">輪到你、擲骰子之前才能操作，現在先看看。</p>';
+// 這張道具卡現在能用在哪些對象：[值, 顯示文字]
+function toolPicks(i) {
+  const p = S.ps[ME], far = t => `${TILES[t].name}（前方 ${(t - p.pos + 28) % 28} 格）`, all = TILES.map((x, t) => t).sort((a, b) => (a - p.pos + 28) % 28 - (b - p.pos + 28) % 28);
+  return [() => all.filter(t => !S.blocks[t] && !S.ps.some(o => !o.out && o.pos === t)).map(t => [t, far(t)]),
+    () => Object.keys(S.own).map(Number).filter(t => S.own[t].by !== ME && S.own[t].lv).sort((a, b) => rentOf(b) - rentOf(a)).map(t => [t, `${S.ps[S.own[t].by].name}的${TILES[t].name}（${LV_NAME[S.own[t].lv]}）`]),
+    () => { const o = S.own[p.pos]; return o && o.by !== ME && p.cash >= landWorth(p.pos) ? [[0, `${TILES[p.pos].name}，${money(landWorth(p.pos))}`]] : []; }, () => [[0, '']],
+    () => S.ps.filter(o => o.id !== ME && !o.out && !o.jail).map(o => [o.id, o.name]), () => p.jail ? [] : Array.from({ length: 12 }, (_, k) => [k + 1, `${k + 1} 步，到${TILES[(p.pos + k + 1) % 28].name}`])][i]();
+}
+const SHEETS = {
+  tool() {
+    const p = S.ps[ME], ok = can('use') && !S.used, god = p.god && GODS[p.god.k];
+    return head('道具卡') + when() + (S.used && S.turn === ME ? '<p class="note">這回合已經用過一張。</p>' : '') + (god ? `<p>${god.name}跟著你，還有 ${+p.god.left} 回合：${god.t}</p>` : '')
+      + (p.tools.map((i, k) => { const t = TOOLS[i], to = toolPicks(i); return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}</div></div><div></div><div class="ops">${p.tools.indexOf(i) < k ? '<span class="note">同一張，先用上面那張</span>' : !to.length ? '<span class="note">現在沒有可以用的對象</span>' : `${t.need ? `<select data-pick="${i}" aria-label="${t.name}的對象">${to.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select>` : to[0][1] ? `<span class="note">${to[0][1]}</span>` : ''}<button class="go" data-use="${i}" ${ok ? '' : 'disabled'}>使用</button>`}</div></div>`; }).join('') || `<p class="note">還沒有道具卡。停在${TILES[14].name}、抽到卡片或遇到福神都能拿到。</p>`)
+      + `<p class="note" style="margin-top:12px">擲骰子前可以用，每回合一張，最多帶 ${HAND} 張。</p></div>`;
+  },
+  land() {
+    const mine = ownedBy(ME), others = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== ME), free = TILES.map((x, i) => i).filter(i => TILES[i].price && !S.own[i]);
+    const sets = Object.entries(GROUPS).map(([g, n]) => [g, n, TILES.filter(x => x.g === g).length, mine.filter(t => TILES[t].g === g).length]).filter(e => e[3]);
+    return head('地產管理') + when() + `<div class="big"><div>持有<b>${mine.length} 塊</b></div><div>地產價值<b>${money(mine.reduce((s, t) => s + landWorth(t), 0))}</b></div><div>還能籌到<b>${money(canRaise(ME))}</b></div></div>
+      ${sets.length ? `<p class="note">同色進度：${sets.map(([, n, all, got]) => `${n} ${got}／${all}`).join('、')}</p>` : ''}
+      <h3>我的地</h3>${mine.map(lot).join('') || '<p class="note">還沒有地。走到沒人的地就能買。</p>'}
+      ${others.length ? `<h3>別人的地</h3>${others.sort((a, b) => S.own[a].by - S.own[b].by || a - b).map(lot).join('')}` : ''}
+      ${free.length ? `<h3>還沒賣出的地</h3><p class="note">${free.map(i => `${TILES[i].name} ${TILES[i].price.toLocaleString('en-US')}`).join('、')}</p>` : ''}</div>`;
+  },
+  bank() {
+    const p = S.ps[ME], OPS = { save: ['存錢', p.cash], take: ['領錢', p.save], borrow: ['貸款', credit(p)], repay: ['還款', Math.min(p.cash, p.loan)] }, max = OPS[bankOp][1], ok = can(bankOp) && max > 0;
+    if (bankAmt == null || bankAmt > max) bankAmt = bankOp === 'repay' ? max : Math.min(max, S.step === 'debt' ? Math.ceil((S.debt.amt - p.cash) / 100) * 100 : Math.round(max / 200) * 100);
+    const rows = Object.entries(BOOK).map(([k, n]) => [n, p.book[k] || 0]).filter(e => e[1]), top = Math.max(1, ...rows.map(e => Math.abs(e[1])));
+    return head('銀行') + when() + `<div class="big"><div>現金<b>${money(p.cash)}</b></div><div>存款<b>${money(p.save)}</b></div><div>貸款<b>${money(p.loan)}</b></div></div>
+      <div class="pick" role="group" aria-label="銀行業務">${Object.entries(OPS).map(([k, [n]]) => `<button data-op="${k}" aria-pressed="${k === bankOp}">${n}</button>`).join('')}</div>
+      <div class="bank"><input type="range" id="amt" aria-label="金額" min="0" max="${max}" step="100" value="${bankAmt}" ${ok ? '' : 'disabled'}><span id="amt-n">${money(bankAmt)}</span></div>
+      <button class="go" id="amt-go" data-bank="1" style="width:100%" ${ok && bankAmt ? '' : 'disabled'}>${OPS[bankOp][0]}</button>
+      <p class="note" style="margin-top:8px">經過起點時：存款加 ${SAVE_RATE * 100}% 利息（最多 ${money(SAVE_MAX)}），貸款付 ${LOAN_RATE * 100}% 利息。貸款額度共 ${money(LOAN_MAX)}。</p>
+      <h3>收支明細</h3>${rows.length ? `<table class="bars">${rows.map(([n, v]) => `<tr><td>${n}</td><td><div class="bar ${v < 0 ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(v) / top * 100)}%"></div></td><td>${v > 0 ? '+' : ''}${money(v)}</td></tr>`).join('')}</table>` : '<p class="note">還沒有收支。</p>'}
+      <h3>淨資產走勢</h3>${chart()}</div>`;
+  },
+  deed(t) {
+    const x = TILES[t], o = S.own[t];
+    if (!x.price) return head(x.name) + `<p>${{ go: `經過或停在這裡領 ${money(GO_PAY)}，同時結算存款和貸款利息。`, jail: '路過沒事。被關時要擲出同點、付保釋金或用交保卡才能離開。', rest: '停在這裡可以拿一張道具卡。', arrest: '停在這裡會被送進看守所。', tax: `停在這裡要繳 ${money(TAX)}。`, luck: '停在這裡抽一張機會卡。', fate: '停在這裡抽一張命運卡。' }[x.k]}</p></div>`;
+    const full = !!o && !!x.g && fullSet(t), n = o ? ownedBy(o.by).filter(y => TILES[y].k === 'stop').length : 0, mult = inflation();
+    const rows = x.k === 'stop' ? [1, 2, 3].map(k => [`擁有 ${k} 個車站`, rentAt(t, 0, 0, k) * mult, o && n === k]) : LV_NAME.map((nm, lv) => [nm, rentAt(t, lv, full, 0) * mult, o && o.lv === lv]);
+    return head(x.name, gcol(t)) + (x.sight ? `<p>景點：${x.sight}</p>` : '') + `<p>${x.g ? `${GROUPS[x.g]}・` : ''}地價 ${money(x.price)}${x.cost ? `・蓋一棟 ${money(x.cost)}` : ''}</p><p>${o ? `地主：${esc(S.ps[o.by].name)}${full ? '（集滿同色，過路費加倍）' : ''}${o.pawn ? '（典當中，不收過路費）' : ''}` : '還沒有人買'}</p>
+      <table>${rows.map(([a, b, now]) => `<tr class="${now ? 'now' : ''}"><td>${a}${now ? '（目前）' : ''}</td><td>${money(b)}</td></tr>`).join('')}</table>${o ? `<div class="lot" style="border:0;--g:transparent"><div class="ops">${lotOps(t)}</div></div>` : ''}</div>`;
+  },
+  log() { return head('紀錄') + `<div class="log">${logHtml([...S.log].reverse())}</div></div>`; },
+};
+// 每輪結束時各玩家的淨資產
+function chart() {
+  const h = [...S.hist, ...(S.phase === 'play' ? [S.ps.map(p => worth(p.id))] : [])], W = 520, H = 170, max = Math.max(1, ...h.flat()), x = k => 8 + k / Math.max(1, h.length - 1) * (W - 16), y = v => H - 8 - Math.max(0, v) / max * (H - 30);
+  return `<svg id="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="各玩家每輪的淨資產"><path d="M8 ${H - 8}H${W - 8}" stroke="#b9d3d2"/>${S.ps.map((p, i) => `<polyline fill="none" vector-effect="non-scaling-stroke" stroke="${PLAYER[i]}" stroke-width="${i === ME ? 4 : 2}" points="${h.map((v, k) => `${x(k).toFixed(1)},${y(Number(v[i]) || 0).toFixed(1)}`).join(' ')}"/>`).join('')}</svg>
+    <div class="key">${S.ps.map((p, i) => `<span><i style="--o:${PLAYER[i]}"></i>${esc(p.name)} ${money(worth(i))}</span>`).join('')}</div>`;
+}
+const logHtml = l => l.map(e => `<p style="${PLAYER[e.by] ? `--o:${PLAYER[e.by]}` : ''}">${esc(e.text)}</p>`).join('');
+function renderSheet() {
+  if (!sheet) return;
+  const html = SHEETS[sheet.kind](sheet.t);
+  if (html === sheetHtml) return; // 沒變就不重畫，拉到一半的金額和焦點才不會跳掉
+  const top = sheetEl.querySelector('.db')?.scrollTop || 0;
+  sheetEl.innerHTML = sheetHtml = html; sheetEl.querySelector('.db').scrollTop = top;
+}
+
+let lastRoll = '', lastLog = '', lastActs = '', lastTurn = '', lastCash = [], lastPs = '', lastCard = '';
+function renderGame() {
+  const rk = `${S.id}/${S.rollN}`; if (rk !== lastRoll) { if (S.rollN) beep([200, .1, .04], [260, .35, .04], [220, .6, .04], [180, .8, .05]); lastRoll = rk; }
+  const [title, sub, acts] = status();
+  $('title').innerHTML = title; $('sub').innerHTML = sub; if (acts !== lastActs) $('acts').innerHTML = lastActs = acts;
+  const tk = `${S.id}/${S.turns}/${S.step === 'offer'}`; if (tk !== lastTurn) { lastTurn = tk; lastCash = lastCash.id === S.id ? lastCash : []; if (S.phase === 'play' && actor().id === ME) { beep([659, 0], [880, .1, .15]); if (sheet) renderSheet(); } }
+  const c = $('card'), ck = S.step === 'card' ? `${S.id}/${S.turns}/${S.log.length}/${S.card.i}` : ''; c.hidden = !ck;
+  if (ck && ck !== lastCard) { c.style.setProperty('--k', S.card.deck === 'luck' ? '#e8382f' : '#6d35c4'); c.children[0].textContent = S.card.deck === 'luck' ? '機會' : '命運'; c.children[1].textContent = cardText(S.card.deck, S.card.i); c.children[2].textContent = S.card.deck === 'luck' ? '?' : '!'; beep([523, 0], [784, .09, .16]); }
+  lastCard = ck;
+  $('b-tool').textContent = `道具 ${S.ps[ME] ? S.ps[ME].tools.length : 0}`;
+  $('round').textContent = `第 ${Math.min(S.round, S.limit || Infinity)}${S.limit ? `／${S.limit}` : ''} 輪${inflation() > 1 ? `・過路費 ×${inflation()}` : ''}${tv() ? `・房間 ${NET.code}` : ''}`;
+  // 現金有變就標出差額，到下一次變動為止
+  if (lastCash.id !== S.id) lastCash = Object.assign(S.ps.map(p => [p.cash, 0]), { id: S.id });
+  S.ps.forEach((p, i) => { const l = lastCash[i]; if (l && p.cash !== l[0]) { lastCash[i] = [p.cash, p.cash - l[0]]; if (i === ME) beep(p.cash > l[0] ? [988, 0] : [247, 0], p.cash > l[0] ? [1319, .08, .14] : [196, .1, .16]); } });
+  const ps = S.ps.map((p, i) => { const d = (lastCash[i] || [])[1]; return `<div class="pl ${i === S.turn && S.phase === 'play' ? 'turn' : ''} ${p.out ? 'out' : ''}" style="--o:${PLAYER[i]}"><div><div class="n">${esc(p.name.replace('（電腦）', ''))}${i === ME ? '（你）' : ''}</div><small>${p.human ? '' : '電腦・'}${p.out ? '破產' : `${ownedBy(i).length} 塊地・淨資產 ${money(worth(i))}`}${p.save ? `・存款 ${money(p.save)}` : ''}${p.loan ? `・貸款 ${money(p.loan)}` : ''}${p.free ? `・交保卡 ${+p.free}` : ''}${p.pass ? `・免過路費 ${+p.pass}` : ''}${p.tools.length ? `・道具 ${p.tools.length}` : ''}</small>${p.god ? `<small class="flag">${GODS[p.god.k].name}跟著，剩 ${+p.god.left} 回合</small>` : ''}${p.jail ? '<small class="flag">在看守所</small>' : ''}</div><div class="c">${p.out ? '破產' : money(p.cash)}${d && !p.out ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('en-US')}</span>` : ''}</div></div>`; }).join('');
+  if (ps !== lastPs) $('ps').innerHTML = lastPs = ps;
   const logKey = `${S.id}/${S.log.length}/${S.log.length && S.log[S.log.length - 1].text}`;
-  if (logKey !== lastLog) { lastLog = logKey; $('log').innerHTML = S.log.map(l => `<p style="${l.by != null && COLORS[l.by] ? `--o:${COLORS[l.by]}` : ''}">${esc(l.text)}</p>`).join(''); $('log').scrollTop = 1e9; }
-  if (!walker) stepTokens();
+  if (logKey !== lastLog) { lastLog = logKey; $('log').innerHTML = logHtml(S.log); $('log').scrollTop = 1e9; }
+  renderSheet();
 }
 function render() {
   const play = S.phase !== 'lobby';
-  if ($('game').hidden === play) scrollTo(0, 0);
-  $('lobby').hidden = play; $('game').hidden = !play;
-  if (play) renderGame(); else { clearTimeout(walker); walker = null; shown = []; if ($('deed').open) $('deed').close(); renderLobby(); }
+  if (document.body.classList.contains('lobby') === play) scrollTo(0, 0);
+  document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : ''); keepAwake();
+  $('full').hidden = !tv() || !document.fullscreenEnabled; $('bgm').hidden = NET.role === 'client' && L.tv;
+  $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('hud').hidden = !play;
+  if (play) renderGame(); else { $('card').hidden = true; closeSheet(); renderLobby(); }
+  syncCam(); View.sync(S, ME); playMusic();
 }
-const showMute = () => { $('mute').textContent = muted ? '聲音：關' : '聲音：開'; };
-$('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); showMute(); };
+// 房主的畫面固定看整張地圖（常拿來投影給大家看）；其他人可以切成跟著棋子
+let camMode = load('cam', 'all'), camNow = '';
+const cam = () => NET.role === 'host' ? 'all' : camMode;
+function syncCam() { if (camNow !== cam() + NET.role) { camNow = cam() + NET.role; View.camera(cam()); labels(); } }
+const labels = () => { $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = `音樂：${music ? '開' : '關'}`; $('cam').textContent = NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
+$('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); labels(); };
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+$('bgm').onclick = () => { music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
+$('cam').onclick = () => { if (NET.role === 'host') return View.camera('all'); camMode = camMode === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
+$('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log');
 $('quit').onclick = () => { if (S.phase === 'end' || confirm(NET.role === 'client' ? '要離開嗎？你的位子會由電腦接手。' : '要結束這局回到大廳嗎？')) backToLobby(); };
-showMute(); render();
+const ready0 = View.ready; View.ready = () => { ready0(); camNow = ''; syncCam(); };
+labels(); render();
 const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // 掃碼進來：已經有名字就直接加入，沒有就先填名字
 if (room.length === 4) { NET.code = room; $('room-in').value = room; if (load('name', '')) netJoin(room); else { error('填好名字再按「加入」'); $('name').focus(); } }

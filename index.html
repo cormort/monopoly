@@ -3,139 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>環島大富翁</title>
-<meta name="description" content="線上大富翁：一個人跟電腦玩，或開房間用 QR code 邀朋友一起環島買地。">
+<title>環遊大富翁</title>
+<meta name="description" content="3D 線上大富翁：台灣、日本、世界三張地圖，買地蓋屋、存款貸款。一個人跟電腦玩，或開房間用 QR code 邀朋友。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23e8382f'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Ccircle cx='28' cy='12' r='4'/%3E%3Ccircle cx='20' cy='20' r='4'/%3E%3Ccircle cx='12' cy='28' r='4'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
-:root{color-scheme:light;--sea:#0b7f88;--deep:#07545c;--sun:#ffcb3d;--hot:#e8382f;--ink:#0d2f33;--paper:#fff;
+:root{color-scheme:light;--sun:#ffcb3d;--hot:#e8382f;--ink:#0d2f33;--soft:#e4f3f2;--mute:#42646a;
  --A:#2aa9dd;--B:#2aa86c;--C:#f28c18;--D:#7b55e0;--E:#e2508a;--F:#c9202f}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{height:100%}body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.5 Huninn,"PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
-button,input{font:inherit;color:inherit}h1,h2,p{margin:0}
-button{min-height:44px;padding:8px 16px;border:0;border-radius:12px;background:#dff3f1;cursor:pointer;touch-action:manipulation}
+html,body{height:100%}body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 Huninn,"PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}h1,h2,h3,p{margin:0;font-weight:400}
+button{min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:var(--soft);cursor:pointer;touch-action:manipulation}
 button.go{background:var(--hot);color:#fff;box-shadow:0 4px 0 #9d1c16}button.go:active{transform:translateY(3px);box-shadow:0 1px 0 #9d1c16}
-button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid #0a3cff;outline-offset:2px}
+button:disabled{opacity:.42;cursor:default}:focus-visible{outline:3px solid #0a3cff;outline-offset:2px}
+#app{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 400px}
+#stage{position:relative;overflow:hidden;background:#1592a0}#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#stage h1{position:absolute;left:4%;top:4%;font-size:clamp(40px,6vw,84px);line-height:1;color:#fff;text-shadow:0 4px 0 rgba(13,47,51,.35);pointer-events:none}
+#loading{position:absolute;inset:auto 0 12%;text-align:center;color:#fff;pointer-events:none}
+#hud{position:absolute;inset:12px 12px auto;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}#hud>*{pointer-events:auto}
+#round{background:rgba(13,47,51,.78);color:#fff;border-radius:12px;padding:9px 14px}#tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tools button{background:rgba(255,255,255,.93)}
+#card{position:absolute;left:50%;top:50%;width:min(270px,64%);aspect-ratio:3/4;translate:-50% -50%;border-radius:20px;background:#fff;border:10px solid var(--k);padding:22px 18px;display:flex;flex-direction:column;text-align:center;justify-content:space-between;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.35);animation:flip .5s ease-out}
+#card b{font-weight:400;font-size:34px;color:var(--k)}#card p{font-size:21px;line-height:1.4}#card i{width:76px;height:76px;border-radius:50%;background:var(--k);color:#fff;font:400 46px/76px Huninn,sans-serif}
+@keyframes flip{0%{transform:perspective(900px) rotateY(180deg) scale(.4);opacity:0}}
+#panel{overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;background:#fff}
 /* 大廳 */
-#lobby{min-height:100%;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(340px,480px)}
-#poster{position:relative;overflow:hidden}#poster svg{position:absolute;inset:0;width:100%;height:100%}
-#poster h1{position:relative;padding:6vh 5vw;font-size:clamp(44px,7.5vw,104px);line-height:1.02;font-weight:400;color:var(--ink)}
-#setup{background:var(--paper);padding:clamp(20px,4vh,48px) clamp(16px,3vw,36px);display:flex;flex-direction:column;gap:18px;justify-content:center}
-#setup label,.lab{display:block;margin-bottom:6px}
-input{width:100%;height:48px;padding:0 14px;border:2px solid #9ccbc9;border-radius:12px;background:#fff;font-size:17px}
-.pick{display:flex;gap:8px;flex-wrap:wrap}.pick button{flex:1 1 56px;white-space:nowrap}.pick [aria-pressed=true]{background:var(--ink);color:#fff}
-.row{display:flex;gap:8px}.row input{flex:1}.row button{flex:none}
+#setup{display:flex;flex-direction:column;gap:16px;margin:auto 0}.lab{display:block;margin-bottom:6px}
+input:not([type=range]){width:100%;height:48px;padding:0 14px;border:2px solid #9ccbc9;border-radius:12px;background:#fff;font-size:17px}
+.pick{display:flex;gap:8px;flex-wrap:wrap}.pick button{flex:1 1 52px;white-space:nowrap;padding:8px 6px}.pick [aria-pressed=true]{background:var(--ink);color:#fff}
+#map button{flex:1 1 100px;min-height:56px;font-size:18px}.row{display:flex;gap:8px}.row input{flex:1}.row button{flex:none}
 #go-btn{font-size:21px;min-height:56px}
-#room{background:#e7f6f4;border-radius:16px;padding:16px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}
-#qr{width:132px;height:132px;background:#fff;border-radius:8px;overflow:hidden}#qr svg{width:100%;height:100%;display:block}
-#code{font-size:38px;line-height:1.1;letter-spacing:.06em}.err{color:#b3140c}.err:empty{display:none}
-.full{grid-column:1/-1}
-summary{min-height:44px;padding:10px 0;cursor:pointer}details ul{margin:0;padding-left:1.3em}
+#room{background:var(--soft);border-radius:16px;padding:14px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}#room button{background:#fff}
+#qr{width:124px;height:124px;background:#fff;border-radius:8px;overflow:hidden}#qr svg{width:100%;height:100%;display:block}#code{font-size:38px;line-height:1.1;letter-spacing:.06em}.full{grid-column:1/-1}
+.err{color:#b3140c}.err:empty{display:none}summary{min-height:44px;padding:10px 0;cursor:pointer}details ul{margin:0;padding-left:1.3em}
 /* 遊戲 */
-#game{height:100%;display:grid;grid-template-columns:auto minmax(260px,400px);justify-content:center;align-items:center;gap:20px;padding:12px 16px}
-#board{--s:min(calc(100dvh - 24px),calc(100vw - 312px));width:var(--s);height:var(--s);position:relative;display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));gap:2px;padding:4px;background:var(--deep);border-radius:14px;box-shadow:0 8px 0 #053c42;container-type:inline-size}
-.tile{position:relative;min-height:0;padding:0;border-radius:6px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden;font-size:max(10.5px,2.15cqw);line-height:1.15;text-align:center}
-.tile .band{width:100%;height:24%;flex:none;display:flex;justify-content:center;align-items:center;gap:1px;background:var(--g)}
-.tile .nm{margin-top:5%;white-space:nowrap}.tile .pr{font-size:max(9.5px,1.7cqw);color:#47686b}
-.tile svg.ic{width:42%;height:42%;margin-top:5%}.tile.spec{background:var(--sun)}.tile.corner{background:#ffb1a6}
-.tile .own{position:absolute;left:0;right:0;bottom:0;height:11%;background:var(--o)}
-.tile.mine{box-shadow:inset 0 0 0 3px var(--o)}
-.tile.here{outline:3px solid var(--hot);z-index:2}
-.hs{width:15%;aspect-ratio:1;background:#fff;clip-path:polygon(50% 0,100% 45%,100% 100%,0 100%,0 45%)}.hs.hotel{width:44%;aspect-ratio:2.2;clip-path:none;border-radius:2px;background:repeating-linear-gradient(90deg,#fff 0 22%,#ffcb3d 22% 32%)}
-#mid{grid-area:2/2/8/8;position:relative;border-radius:10px;overflow:hidden;background:#8edbe0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:3cqw;gap:2cqw;text-align:center}
-#mid>svg{position:absolute;inset:0;width:100%;height:100%}#mid>div{position:relative}
-#dice{display:flex;gap:2.4cqw;margin-bottom:auto;margin-top:2cqw}
-.die{width:clamp(40px,10cqw,84px);aspect-ratio:1;background:#fff;border-radius:22%;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:13%;box-shadow:0 .5cqw 0 #bcd9d8}
-.die i{border-radius:50%;margin:12%;background:var(--ink)}.die i.r{background:var(--hot)}.die i.n{visibility:hidden}
-.rolling .die{animation:r .45s ease-out}@keyframes r{0%{transform:translateY(-30px) rotate(-190deg)}70%{transform:translateY(4px) rotate(12deg)}}
-#say{background:#fff;border-radius:14px;padding:10px 14px;width:100%;max-width:440px}#say b{font-weight:400;font-size:clamp(17px,3.4cqw,24px);line-height:1.25;display:block}#say p{font-size:clamp(14px,2.2cqw,16px)}
-#acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}#acts:empty{display:none}
-.tok{position:absolute;z-index:5;width:6.4%;height:6.4%;transition:left .16s,top .16s;pointer-events:none;filter:none}.tok svg{width:100%;height:100%;overflow:visible}.tok.turn{z-index:6}
-.tok.turn svg{animation:b .9s ease-in-out infinite}@keyframes b{50%{transform:translateY(-12%)}}
-#side{height:min(calc(100dvh - 24px),900px);display:flex;flex-direction:column;gap:10px}
-#bar{display:flex;align-items:center;justify-content:space-between;color:#fff;gap:8px}#bar span+span{flex:none}#bar button{background:var(--deep);color:#fff;padding:6px 12px}
-.pl{width:100%;display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:0 10px;background:#fff;border-radius:12px;padding:6px 12px 6px 8px;border-left:8px solid var(--o)}
-.pl svg{width:42px;height:42px}.pl.turn{background:var(--sun)}.pl.out{opacity:.5}.pl .c{font-size:19px;text-align:right}.pl small{display:block;font-size:13px;color:#35585c}.pl .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#play{display:flex;flex-direction:column;gap:12px;height:100%}
+#say{background:var(--soft);border-radius:16px;padding:14px 16px;min-height:150px;display:flex;flex-direction:column;justify-content:center;text-align:center}
+#say b{font-weight:400;font-size:23px;line-height:1.25}#acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}#acts:empty{display:none}#acts button{background:#fff}#acts button.go{background:var(--hot)}
+#nav{display:flex;gap:8px}#nav button{flex:1;padding:8px 6px;white-space:nowrap}select{font:inherit;font-size:15px;color:inherit;min-height:44px;max-width:100%;padding:6px 10px;border:2px solid #9ccbc9;border-radius:12px;background:#fff}#b-log{display:none}
 #ps{display:grid;gap:6px}
-#log{flex:1 1 100px;overflow-y:auto;background:var(--deep);color:#e9fbfa;border-radius:12px;padding:10px 14px;font-size:15px}#log p{padding:3px 0 3px 10px;border-left:4px solid var(--o,transparent);margin-bottom:3px}
-dialog{border:0;border-radius:18px;padding:0;width:min(92vw,360px);color:var(--ink)}dialog::backdrop{background:#053c42b0}
-#deed h2{padding:18px;text-align:center;font-weight:400;font-size:26px;background:var(--g,var(--sun))}#deed h2.w{color:#fff}#deed div{padding:14px 18px 18px}
-#deed table{width:100%;border-collapse:collapse;margin-bottom:12px}#deed td{padding:5px 0;border-bottom:1px solid #d6e8e7}#deed td+td{text-align:right}#deed tr.now td{color:#b3140c}
-#deed button{width:100%}
+.pl{width:100%;display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:0 10px;background:var(--soft);border-radius:12px;padding:7px 12px}
+.pl::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--o)}.pl.turn{background:var(--sun)}.pl.out{opacity:.5}.pl .c{font-size:18px;text-align:right}.pl small{display:block;font-size:13px;color:var(--mute)}.pl.turn small{color:#4d3c00}.pl .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up,.down{font-size:13px;display:block}.up{color:#0c6b3f}.down{color:#b3140c}
+#log,.log{overflow-y:auto;font-size:15px}#log{flex:1 1 90px;min-height:90px}#log p,.log p{padding:2px 0 2px 10px;border-left:4px solid var(--o,#cfe0df);margin-bottom:4px}
+/* 大螢幕：平板接電視，字放大、不放操作按鈕 */
+.tv #nav{display:none}.tv #say b{font-size:34px}.tv #say p{font-size:20px}.tv .pl{padding:10px 14px}.tv .pl .n{font-size:22px}.tv .pl .c{font-size:24px}.tv .pl small{font-size:15px}.tv #log{font-size:17px}.tv #qr{width:240px;height:240px}
+@media(min-width:861px){.tv.lobby #logo{font-size:clamp(34px,4vw,56px)}
+ .tv.lobby #qr{position:fixed;z-index:2;left:calc((100vw - 400px)/2);top:54%;translate:-50% -50%;width:min(58vh,44vw);height:auto;padding:14px;border-radius:24px;box-shadow:0 20px 50px rgba(0,0,0,.35);text-align:center}
+ .tv.lobby #qr svg{height:auto}.tv.lobby #qr::after{content:"房間代碼 " attr(data-code);display:block;font-size:clamp(26px,3.4vw,44px);line-height:1.2;padding-bottom:4px}}
+/* 面板 */
+dialog{border:0;border-radius:18px;padding:0;width:min(94vw,560px);max-height:88dvh;color:var(--ink);overflow:hidden}dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(5,45,52,.6)}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 12px 12px 18px;background:var(--g,var(--sun))}.dh h2{font-size:24px}.dh.w{color:#fff}.dh button{background:#fff;color:var(--ink)}
+.db{padding:14px 18px 20px;overflow-y:auto}.db h3{font-size:18px;margin:18px 0 6px}.db h3:first-child{margin-top:0}.note{color:var(--mute);font-size:15px}
+table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px solid #d6e8e7}td+td{text-align:right}tr.now td{color:#b3140c}
+.lot{display:grid;grid-template-columns:8px 1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid #d6e8e7;align-items:center}.lot::before{content:"";grid-row:1/3;align-self:stretch;border-radius:4px;background:var(--g)}.lot .name{font-size:18px}.lot .ops{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap}.lot .ops:empty{display:none}.lot .ops button{font-size:15px;padding:6px 10px}
+.big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.big div{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--mute)}.big b{display:block;font-weight:400;font-size:clamp(17px,4.6vw,21px);color:var(--ink)}
+.bank{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
+.bars td:nth-child(2){width:46%}.bar{height:12px;border-radius:6px;background:#1d8a57}.bar.neg{background:#d0443a}
+#chart{width:100%;height:170px;display:block}.key{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:14px}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--o);margin-right:5px}
 @media(max-width:860px){
- #lobby{grid-template-columns:1fr;grid-template-rows:minmax(190px,32vh) auto}#poster h1{padding:20px 18px;font-size:clamp(40px,13vw,72px)}#setup{justify-content:flex-start}
- #game{height:auto;grid-template-columns:minmax(0,1fr);padding:6px;gap:10px;align-items:start}#board{--s:calc(100vw - 12px);border-radius:10px;gap:1px;padding:2px}
- #side{height:auto}#log{flex:none;height:190px}#bar{order:-1}.tile{border-radius:3px}
- .pl{grid-template-columns:34px 1fr auto;padding:3px 10px 3px 6px}.pl svg{width:34px;height:34px}
+ body.lobby{overflow:auto}body.lobby #app{height:auto;grid-template:34dvh auto/minmax(0,1fr)}#panel{padding:16px;overflow:visible}#setup{margin:0}#stage h1{font-size:44px}
+ body.game #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}body.game #panel{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}#play{gap:8px;height:auto}
+ #say{min-height:126px;padding:10px 12px}#say b{font-size:20px}#say p{font-size:15px;line-height:1.35}#log{display:none}#b-log{display:block}
+ #ps{grid-template-columns:1fr 1fr;order:-1;gap:5px}.pl{padding:4px 8px;gap:0 7px;grid-template-columns:10px 1fr auto}.pl::before{width:10px;height:10px}.pl .n{font-size:14px}.pl .c{font-size:15px}.pl small{display:none}.pl .flag{display:block}
+ #hud{inset:8px 8px auto}#hud{gap:5px}#tools{gap:5px;flex-wrap:nowrap}#hud button,#round{font-size:13px;padding:6px 7px;white-space:nowrap}#round{line-height:32px}
 }
-@media(max-width:420px){.tile .pr{display:none}.tile .nm{margin-top:12%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
- <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd75e"/><stop offset="1" stop-color="#ff9d6b"/></linearGradient>
- <linearGradient id="wat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26b3b5"/><stop offset="1" stop-color="#0b7f88"/></linearGradient>
- <symbol id="scene" viewBox="0 0 800 800" preserveAspectRatio="xMidYMax slice">
-  <rect width="800" height="800" fill="url(#sky)"/><circle cx="585" cy="290" r="92" fill="#fff3c4"/>
-  <path d="M0 430C90 360 150 300 235 310c70 8 90 70 160 60 80-12 110-120 200-110 90 8 130 110 205 140v260H0z" fill="#f2856a"/>
-  <path d="M0 500c80-60 130-20 200-90 60-60 120-70 180 0 50 58 100 30 170 10 90-26 160 40 250 60v200H0z" fill="#2f9a77"/>
-  <path d="M290 355c60-16 70 30 90 55 50 58 100 30 170 10-60 70-150 90-210 70-40-14-60-80-50-135z" fill="#1f7c62"/>
-  <path d="M0 560c140-40 260-10 400-24s270-20 400 14v250H0z" fill="#166550"/>
-  <path d="M0 606h800v14H0z" fill="#e9dcc0"/><path d="M40 620v60m130-60v60m130-60v60m130-60v60m130-60v60m130-60v60m130-60v60" stroke="#e9dcc0" stroke-width="16"/>
-  <g><path d="M196 556h330c44 0 78 22 92 50H196z" fill="#fff"/><path d="M196 588h412l10 18H196z" fill="#e8382f"/><path d="M548 566c18 4 32 12 42 22h-42z" fill="#0d2f33"/><path d="M216 566h30v16h-30zm46 0h30v16h-30zm46 0h30v16h-30zm46 0h30v16h-30zm46 0h30v16h-30zm46 0h30v16h-30z" fill="#0d2f33"/></g>
-  <path d="M0 664c120-20 260 16 420 4s260-20 380 4v128H0z" fill="url(#wat)"/><path d="M60 712c40-12 80 12 120 0m220 20c40-12 80 12 120 0m100-34c40-12 80 12 120 0" stroke="#bff0ea" stroke-width="7" fill="none" stroke-linecap="round"/>
-  <g transform="translate(670 70)"><path d="M0 14C6-14 74-14 80 14l-12 78H12z" fill="#e8382f"/><path d="M52-7c16 3 26 10 28 21l-12 78H50z" fill="#b8241d"/><path d="M12 92h56l-4 10H16z" fill="#ffcb3d"/></g>
-  <g transform="translate(560 60) scale(.55)"><path d="M0 14C6-14 74-14 80 14l-12 78H12z" fill="#e8382f"/><path d="M52-7c16 3 26 10 28 21l-12 78H50z" fill="#b8241d"/><path d="M12 92h56l-4 10H16z" fill="#ffcb3d"/></g>
- </symbol>
- <symbol id="t0" viewBox="0 0 40 40"><circle cx="10" cy="9" r="6" fill="#26262c"/><circle cx="30" cy="9" r="6" fill="#26262c"/><path d="M4 38c0-12 5-16 16-16s16 4 16 16z" fill="#26262c"/><path d="M11 28l9 6 9-6-3 8H14z" fill="#fff"/><circle cx="20" cy="17" r="13" fill="#34343c"/><ellipse cx="20" cy="22" rx="6.5" ry="5" fill="#d8b48a"/><ellipse cx="20" cy="19.6" rx="2.6" ry="1.8" fill="#111"/><circle cx="14.5" cy="14" r="2" fill="#fff"/><circle cx="25.500" cy="14" r="2" fill="#fff"/></symbol>
- <symbol id="t1" viewBox="0 0 40 40"><path d="M22 2l-3 9" stroke="#e8382f" stroke-width="4" stroke-linecap="round"/><path d="M7 11h26l-4 27H11z" fill="#e2b07e"/><path d="M24 11h9l-4 27h-7z" fill="#c8905b"/><path d="M5 8h30v5H5z" fill="#fff"/><g fill="#3b1f14"><circle cx="14" cy="34" r="2.600"/><circle cx="20" cy="34" r="2.600"/><circle cx="26" cy="34" r="2.600"/><circle cx="17" cy="29" r="2.600"/><circle cx="23" cy="29" r="2.600"/></g><circle cx="16" cy="20" r="1.700" fill="#3b1f14"/><circle cx="24" cy="20" r="1.700" fill="#3b1f14"/></symbol>
- <symbol id="t2" viewBox="0 0 40 40"><path d="M14 24L2 39l7-1 13-10z" fill="#dff1ff"/><path d="M8 22C8 12 16 8 24 10c8 2 10 9 7 16-3 8-13 10-19 5-3-2-4-5-4-9z" fill="#1f5fd0"/><path d="M8 22c6-4 14-2 17 4-2 7-9 8-13 5-3-2-4-5-4-9z" fill="#1747a3"/><circle cx="27" cy="11" r="8" fill="#16213d"/><path d="M33 9l7 3-7 3z" fill="#e8382f"/><circle cx="29" cy="10" r="2.300" fill="#ffcb3d"/><circle cx="29.500" cy="10" r="1" fill="#111"/></symbol>
- <symbol id="t3" viewBox="0 0 40 40"><path d="M20 13c-2-6-9-9-12-8 2 2 4 5 5 8zm0 0c2-6 9-9 12-8-2 2-4 5-5 8zm0 0c-3-5-2-10 0-12 2 2 3 7 0 12z" fill="#2aa86c"/><ellipse cx="20" cy="25" rx="11" ry="13.500" fill="#f7b21b"/><path d="M27 15c6 6 5 18-3 23-2 .8-5 .8-6 0 8-4 11-14 9-23z" fill="#d98a0c"/><path d="M11 19l17 14M10 26l11 11M16 13l14 13M29 19L12 33M30 26L19 37M24 13L10 25" stroke="#b86f06" stroke-width="1"/><circle cx="16" cy="23" r="2" fill="#111"/><circle cx="24" cy="23" r="2" fill="#111"/></symbol>
- <symbol id="t4" viewBox="0 0 40 40"><circle cx="10" cy="32" r="6" fill="#222"/><circle cx="31" cy="32" r="6" fill="#222"/><circle cx="10" cy="32" r="2.400" fill="#ccc"/><circle cx="31" cy="32" r="2.400" fill="#ccc"/><path d="M4 22h15l3 6h3l3-18h6v4h-3l3 15c-4-4-9-2-9 4H16c0-6-9-8-13-3z" fill="#16a394"/><path d="M5 17h14v5H5z" fill="#4a2f22"/><path d="M27 7h8" stroke="#222" stroke-width="3" stroke-linecap="round"/><circle cx="33" cy="15" r="3" fill="#ffcb3d"/></symbol>
- <symbol id="t5" viewBox="0 0 40 40"><path d="M5 9C8 0 32 0 35 9l-5 23H10z" fill="#8a4be0"/><path d="M25 2.500c6 1 9 3 10 6.500l-5 23h-7z" fill="#6531b4"/><path d="M10 32h20l-2 5H12z" fill="#ffcb3d"/><circle cx="16" cy="16" r="2" fill="#fff"/><circle cx="25" cy="16" r="2" fill="#fff"/><path d="M16 22q4.500 4 9 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
- <symbol id="go" viewBox="0 0 40 40"><path d="M4 14h17V5l16 15-16 15v-9H4z" fill="#e8382f"/></symbol>
- <symbol id="stop" viewBox="0 0 40 40"><rect x="7" y="4" width="26" height="27" rx="6" fill="#0b7f88"/><path d="M11 9h18v10H11z" fill="#fff"/><circle cx="13" cy="25" r="2.500" fill="#ffcb3d"/><circle cx="27" cy="25" r="2.500" fill="#ffcb3d"/><path d="M11 31l-5 7m23-7l5 7" stroke="#0d2f33" stroke-width="3"/></symbol>
- <symbol id="plane" viewBox="0 0 40 40"><path d="M18 3q2-3 4 0v11l16 10v4l-16-5v9l5 4v3l-7-2-7 2v-3l5-4v-9L2 28v-4l16-10z" fill="#0b7f88"/></symbol>
- <symbol id="luck" viewBox="0 0 40 40"><path d="M11 13C11 0 31 1 29 14c-1 7-8 7-8 14" fill="none" stroke="#e8382f" stroke-width="6" stroke-linecap="round"/><circle cx="21" cy="36" r="3.600" fill="#e8382f"/></symbol>
- <symbol id="fate" viewBox="0 0 40 40"><path d="M3 9h34v23H3z" fill="#e8382f"/><path d="M3 9l17 13L37 9z" fill="#b8241d"/><circle cx="20" cy="21" r="5" fill="#ffcb3d"/></symbol>
- <symbol id="tax" viewBox="0 0 40 40"><path d="M8 3h24v34l-4-3-4 3-4-3-4 3-4-3-4 3z" fill="#fff"/><path d="M13 11h14M13 18h14M13 25h8" stroke="#0d2f33" stroke-width="2.600"/></symbol>
- <symbol id="jail" viewBox="0 0 40 40"><rect x="5" y="5" width="30" height="30" rx="3" fill="#fff"/><path d="M12 5v30M20 5v30M28 5v30" stroke="#0d2f33" stroke-width="3.400"/><rect x="5" y="5" width="30" height="30" rx="3" fill="none" stroke="#0d2f33" stroke-width="3.400"/></symbol>
- <symbol id="arrest" viewBox="0 0 40 40"><path d="M9 33V20c0-14 22-14 22 0v13z" fill="#e8382f"/><path d="M5 32h30v5H5z" fill="#0d2f33"/><path d="M20 1v4M5 7l3 3m27-3l-3 3" stroke="#e8382f" stroke-width="3" stroke-linecap="round"/></symbol>
- <symbol id="rest" viewBox="0 0 40 40"><path d="M3 15L7 4h26l4 11z" fill="#e8382f"/><path d="M13 4h7v11h-9zm14 0h6l4 11h-8z" fill="#fff"/><path d="M6 15h28v21H6z" fill="#0d2f33"/><path d="M10 19h20v8H10z" fill="#ffcb3d"/></symbol>
-</defs></svg>
-
-<main id="lobby">
- <section id="poster"><svg aria-hidden="true"><use href="#scene"/></svg><h1>環島<br>大富翁</h1></section>
- <section id="setup">
-  <div><label for="name">你的名字</label><input id="name" maxlength="8" autocomplete="nickname" placeholder="最多 8 個字"></div>
-  <div id="host-set">
-   <div class="lab">總共幾人（空位由電腦玩）</div><div class="pick" id="count" role="group" aria-label="總人數"></div>
-   <div class="lab" style="margin-top:14px">什麼時候結束</div><div class="pick" id="limit" role="group" aria-label="結束方式"></div>
+<body class="lobby">
+<main id="app">
+ <section id="stage"><canvas id="gl" aria-label="3D 棋盤，點格子可以看地契"></canvas><h1 id="logo">環遊<br>大富翁</h1><p id="loading" role="status">載入棋盤中…</p>
+  <div id="hud" hidden><span id="round"></span><div id="tools"><button id="cam"></button><button id="bgm"></button><button id="mute"></button><button id="full" hidden>全螢幕</button><button id="quit">離開</button></div></div>
+  <div id="card" hidden><b></b><p></p><i aria-hidden="true"></i></div></section>
+ <section id="panel">
+  <div id="setup">
+   <div><label class="lab" for="name">你的名字</label><input id="name" maxlength="8" autocomplete="nickname" placeholder="最多 8 個字"></div>
+   <div><div class="lab">地圖</div><div class="pick" id="map" role="group" aria-label="地圖"></div></div>
+   <div><div class="lab">總共幾人（空位由電腦玩）</div><div class="pick" id="count" role="group" aria-label="總人數"></div></div>
+   <div><div class="lab">什麼時候結束</div><div class="pick" id="limit" role="group" aria-label="結束方式"></div></div>
+   <div id="room" hidden><div id="qr" role="img" aria-label="加入房間的 QR code"></div><div><div>房間代碼</div><div id="code"></div></div>
+    <p class="full" id="who"></p><div class="full pick"><button id="copy">複製邀請連結</button><button id="leave">離開房間</button></div></div>
+   <p class="err" id="err" role="alert"></p>
+   <button class="go" id="go-btn">開始遊戲</button>
+   <div id="multi"><button id="host" style="width:100%">開房間找朋友玩</button><button id="host-tv" style="width:100%;margin-top:8px">這台當大螢幕，大家用手機玩</button>
+    <form class="row" id="join" style="margin-top:8px"><input id="room-in" maxlength="4" placeholder="輸入 4 碼房間代碼" aria-label="房間代碼" autocomplete="off" autocapitalize="characters"><button>加入</button></form></div>
+   <details><summary>怎麼玩</summary><ul>
+    <li>接電視玩：平板按「這台當大螢幕」，再把畫面投到電視。每個人用手機掃 QR code，在自己的手機上操作。</li>
+    <li>走到沒人的地可以買，走到自己的地可以蓋一棟。三棟之後蓋成飯店。</li>
+    <li>同色的地集滿，過路費加倍，而且擲骰前就能遠端加蓋，每回合一棟。</li>
+    <li>擲骰前可以打開「地產」和「銀行」：典當、贖回、賣地、出價買別人的地，或存錢、借錢。</li>
+    <li>存款每次經過起點有 5% 利息，最多 1,000 元，但買地只能用現金。貸款利息 10%。</li>
+    <li>停在左上角的休息格（夜市、溫泉或度假村）、抽到卡片都能拿道具卡：路障、怪獸、購地、均富、陷害、遙控骰子。擲骰前用，每回合一張。</li>
+    <li>第 4 輪起路上會出現神明，經過就跟著你 4 回合。財神讓過路費打對折，福神蓋房子多送一棟；窮神讓過路費變兩倍，衰神讓你不能買地蓋房。</li>
+    <li>擲出同點可以再擲一次，連續三次同點要進看守所。</li>
+    <li>第 11 輪起，每 5 輪過路費漲一次。</li>
+    <li>錢不夠付時要籌錢，全部賣光還不夠就破產。時間到，淨資產最多的人贏。</li></ul></details>
   </div>
-  <div id="room" hidden><div id="qr" role="img" aria-label="加入房間的 QR code"></div><div><div>房間代碼</div><div id="code"></div></div>
-   <p class="full" id="who"></p><div class="full pick"><button id="copy">複製邀請連結</button><button id="leave">離開房間</button></div></div>
-  <p class="err" id="err" role="alert"></p>
-  <button class="go" id="go-btn">開始遊戲</button>
-  <div id="multi"><button id="host" style="width:100%">開房間找朋友玩</button>
-   <form class="row" id="join" style="margin-top:8px"><input id="room-in" maxlength="4" placeholder="輸入 4 碼房間代碼" aria-label="房間代碼" autocomplete="off" autocapitalize="characters"><button>加入</button></form></div>
-  <details><summary>怎麼玩</summary><ul>
-   <li>走到沒人的地可以買；走到自己的地可以蓋一棟，三棟之後蓋成飯店。</li>
-   <li>走到別人的地要付過路費。同色的地集滿，過路費加倍。車站越多，過路費越高。</li>
-   <li>經過起點領 2,000 元。擲出同點可以再擲一次，連續三次同點要進看守所。</li>
-   <li>第 11 輪起，每 5 輪過路費漲一次。</li>
-   <li>錢不夠付時要賣地籌錢，賣光還不夠就破產。時間到，總資產最多的人贏。</li>
-   <li>點棋盤上的地，可以看地主和過路費。</li></ul></details>
+  <div id="play" hidden>
+   <div id="say"><b id="title" aria-live="polite"></b><p id="sub"></p><div id="acts"></div></div>
+   <div id="nav"><button id="b-land">地產</button><button id="b-bank">銀行</button><button id="b-tool">道具</button><button id="b-log">紀錄</button></div>
+   <div id="ps"></div><div id="log" aria-live="polite"></div>
+  </div>
  </section>
 </main>
-
-<main id="game" hidden>
- <section id="board" aria-label="棋盤"></section>
- <aside id="side"><div id="bar"><span id="round"></span><span><button id="mute"></button> <button id="quit">離開</button></span></div><div id="ps"></div><div id="log" aria-live="polite"></div></aside>
-</main>
-<dialog id="deed"></dialog>
+<dialog id="sheet" aria-labelledby="sheet-t"></dialog>
 <script src="engine.js"></script>
 <script src="ui.js"></script>
+<script type="module" src="scene.js"></script>
 </body>
 </html>
