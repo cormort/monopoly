@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>環遊大富翁</title>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="環遊大富翁">
 <meta name="description" content="3D 線上大富翁：台灣、日本、世界三張地圖，買地蓋屋、存款貸款。一個人跟電腦玩，或開房間用 QR code 邀朋友。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23e8382f'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Ccircle cx='28' cy='12' r='4'/%3E%3Ccircle cx='20' cy='20' r='4'/%3E%3Ccircle cx='12' cy='28' r='4'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +24,7 @@ button:disabled{opacity:.42;cursor:default}:focus-visible{outline:3px solid #0a3
 #stage h1{position:absolute;left:4%;top:4%;font-size:clamp(40px,6vw,84px);line-height:1;color:#fff;text-shadow:0 4px 0 rgba(13,47,51,.35);pointer-events:none}
 #loading{position:absolute;inset:auto 0 12%;text-align:center;color:#fff;pointer-events:none}
 #hud{position:absolute;inset:12px 12px auto;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}#hud>*{pointer-events:auto}
-#round{background:rgba(13,47,51,.78);color:#fff;border-radius:12px;padding:9px 14px}#tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tools button{background:rgba(255,255,255,.93)}
+#round{background:rgba(13,47,51,.78);color:#fff;border-radius:12px;padding:9px 14px}#tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tools button{background:rgba(255,255,255,.93)}
 #card{position:absolute;left:50%;top:50%;width:min(270px,64%);aspect-ratio:3/4;translate:-50% -50%;border-radius:20px;background:#fff;border:10px solid var(--k);padding:22px 18px;display:flex;flex-direction:column;text-align:center;justify-content:space-between;align-items:center;box-shadow:0 18px 40px rgba(0,0,0,.35);animation:flip .5s ease-out}
 #card b{font-weight:400;font-size:34px;color:var(--k)}#card p{font-size:21px;line-height:1.4}#card i{width:76px;height:76px;border-radius:50%;background:var(--k);color:#fff;font:400 46px/76px Huninn,sans-serif}
 @keyframes flip{0%{transform:perspective(900px) rotateY(180deg) scale(.4);opacity:0}}
@@ -67,7 +68,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
  body.game #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}body.game #panel{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}#play{gap:8px;height:auto}
  #say{min-height:126px;padding:10px 12px}#say b{font-size:20px}#say p{font-size:15px;line-height:1.35}#log{display:none}#b-log{display:block}
  #ps{grid-template-columns:1fr 1fr;order:-1;gap:5px}.pl{padding:4px 8px;gap:0 7px;grid-template-columns:10px 1fr auto}.pl::before{width:10px;height:10px}.pl .n{font-size:14px}.pl .c{font-size:15px}.pl small{display:none}.pl .flag{display:block}
- #hud{inset:8px 8px auto}#hud{gap:5px}#tools{gap:5px;flex-wrap:nowrap}#hud button,#round{font-size:13px;padding:6px 7px;white-space:nowrap}#round{line-height:32px}
+ #hud{inset:8px 8px auto}#hud{gap:5px}#tools{gap:5px}#hud button,#round{font-size:13px;padding:6px 7px;white-space:nowrap}#round{line-height:32px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -75,7 +76,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 <body class="lobby">
 <main id="app">
  <section id="stage"><canvas id="gl" aria-label="3D 棋盤，點格子可以看地契"></canvas><h1 id="logo">環遊<br>大富翁</h1><p id="loading" role="status">載入棋盤中…</p>
-  <div id="hud" hidden><span id="round"></span><div id="tools"><button id="cam"></button><button id="bgm"></button><button id="mute"></button><button id="full" hidden>全螢幕</button><button id="quit">離開</button></div></div>
+  <div id="hud"><span id="round"></span><div id="tools"><button id="cam"></button><button id="bgm"></button><button id="mute"></button><button id="full" hidden>全螢幕</button><button id="quit">離開</button></div></div>
   <div id="card" hidden><b></b><p></p><i aria-hidden="true"></i></div></section>
  <section id="panel">
   <div id="setup">

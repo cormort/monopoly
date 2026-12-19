@@ -1,6 +1,6 @@
 // node test.js：規則檢查＋整局模擬
 const E = require('./engine.js'), assert = require('assert');
-const start = (n = 3, human = true) => { E.newGame(Array.from({ length: n }, (_, i) => ({ name: 'P' + i, human })), 0); E.S.turn = 0; return E.S; };
+const start = (n = 3, human = true) => { E.newGame(Array.from({ length: n }, (_, i) => ({ name: 'P' + i, human })), 0); E.S.turn = E.S.first = 0; return E.S; };
 const dice = (...d) => { E.rand = () => (d.length ? (d.shift() - 1) / 6 + 0.01 : 0.5); };
 const run = () => { while (['moving', 'next'].includes(E.S.step) && E.S.phase === 'play') E.tick(); };
 let s;
@@ -65,6 +65,8 @@ s = start(); s.god = { k: 'bad', t: 2 }; s.ps[0].tools = [1]; dice(1, 2); E.act(
 s = start(); s.god = { k: 'luck', t: 2 }; s.own[3] = { by: 0, lv: 0 }; dice(1, 2); E.act(0, 'roll'); E.tick(); E.act(0, 'build'); assert.equal(s.own[3].lv, 2); assert.equal(s.ps[0].cash, 14600); assert.equal(s.ps[0].tools.length, 1);
 // 每塊地都有景點名稱，模型也真的在 board.glb 裡
 { const b = require('fs').readFileSync(__dirname + '/models/board.glb'), names = new Set(JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).nodes.map(n => n.name)); for (const m of Object.values(E.MAPS)) for (const x of m.tiles) if (x.k === 'land') assert(x.sight && names.has(x.mark), `${x.name} 缺景點模型 ${x.mark}`); }
+// 不管誰先走，每一輪大家都剛好走一次（不然先走的人會多一回合）
+for (let first = 0; first < 3; first++) { s = start(); s.turn = s.first = first; s.limit = 2; const n = [0, 0, 0]; while (s.phase === 'play') { n[s.turn]++; s.step = 'next'; E.tick(); } assert.deepEqual(n, [2, 2, 2], `${first} 號先走`); }
 // 物價上漲
 s = start(); for (const [r, x] of [[10, 1], [11, 1.5], [15, 1.5], [16, 2]]) { s.round = r; assert.equal(E.inflation(), x); }
 s = start(); Object.assign(s, { limit: 20, round: 20, turn: 2, step: 'next' }); E.tick(); assert.equal(s.phase, 'end'); assert(!s.log.some(l => /物價/.test(l.text)), '結束了就別再說漲價');

@@ -13,22 +13,27 @@ const tv = () => NET.role === 'host' && L.tv; // 這台只當大螢幕（平板�
 let myId = load('id', ''); if (!myId) { myId = Math.random().toString(36).slice(2) + Date.now().toString(36); save('id', myId); }
 
 // ── 音效 ──
-let muted = load('mute', '') === '1', music = load('bgm', '1') === '1', ac;
+let muted = load('mute', '') === '1', music = load('bgm', '1') === '1', ac, blocked = false;
+// iPad／iPhone 的靜音模式會把網頁音效關掉；標明這是「播放」就不受影響（Safari 16.4 起）
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 // 配樂：Gemini 生成，每張地圖一首（頭尾已經接好，直接循環）
 const bgm = new Audio(); bgm.loop = true; bgm.volume = 0.32; bgm.preload = 'none';
 function playMusic() {
-  const on = music && S.phase !== 'lobby' && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
+  const on = music && (S.phase !== 'lobby' || tv()) && !document.hidden && !(NET.role === 'client' && L.tv), // 有大螢幕時音樂由它放，手機不要一起響
     src = `audio/${MAP}.mp3`;
   if (!bgm.src.endsWith(src)) bgm.src = src;
-  if (on && bgm.paused) bgm.play().catch(() => {}); // 瀏覽器要先有點擊才准播，下次點擊會再試
+  bgm.volume = tv() ? 0.85 : 0.32; // 接電視要大聲一點
+  const told = b => { if (b !== blocked) { blocked = b; labels(); } };
+  if (on && bgm.paused) bgm.play().then(() => told(false), e => { if (e.name === 'NotAllowedError') told(true); }); // 瀏覽器要先有點擊才准播，下次點擊會再試
   if (!on) bgm.pause();
 }
-addEventListener('pointerdown', () => setTimeout(playMusic, 0)); document.addEventListener('visibilitychange', playMusic);
+addEventListener('click', playMusic); // 觸控裝置只認 click，按下去的瞬間還不算
+document.addEventListener('visibilitychange', playMusic);
 function beep(...notes) {
   if (muted) return;
   try {
-    ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume();
-    notes.forEach(([f, at, len = 0.09]) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); });
+    ac ||= new AudioContext(); if (ac.state !== 'running') ac.resume(); // iOS 切走再回來是 interrupted
+    notes.forEach(([f, at, len = 0.09]) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(tv() ? 0.35 : 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); });
   } catch (e) {}
 }
 
@@ -374,8 +379,8 @@ function render() {
   const play = S.phase !== 'lobby';
   if (document.body.classList.contains('lobby') === play) scrollTo(0, 0);
   document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : ''); keepAwake();
-  $('full').hidden = !tv() || !document.fullscreenEnabled; $('bgm').hidden = NET.role === 'client' && L.tv;
-  $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('hud').hidden = !play;
+  $('bgm').hidden = play ? NET.role === 'client' && L.tv : !tv();
+  $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('round').hidden = $('cam').hidden = $('mute').hidden = $('quit').hidden = !play;
   if (play) renderGame(); else { $('card').hidden = true; closeSheet(); renderLobby(); }
   syncCam(); View.sync(S, ME); playMusic();
 }
@@ -383,10 +388,14 @@ function render() {
 let camMode = load('cam', 'all'), camNow = '';
 const cam = () => NET.role === 'host' ? 'all' : camMode;
 function syncCam() { if (camNow !== cam() + NET.role) { camNow = cam() + NET.role; View.camera(cam()); labels(); } }
-const labels = () => { $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = `音樂：${music ? '開' : '關'}`; $('cam').textContent = NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
+const labels = () => { $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = NET.role === 'host' ? '看全圖' : `鏡頭：${camMode === 'all' ? '全景' : '跟隨'}`; };
 $('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); labels(); };
-$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
-$('bgm').onclick = () => { music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
+// 全螢幕：舊版 iPad 只認 webkit 開頭的名稱；iPhone 的瀏覽器不支援，就不顯示按鈕
+const page = document.documentElement, isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+$('full').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+$('full').onclick = async () => { try { await (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (page.requestFullscreen || page.webkitRequestFullscreen).call(page)); } catch (e) {} };
+for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('full').textContent = isFull() ? '離開全螢幕' : '全螢幕'; });
+$('bgm').onclick = () => { if (music && blocked) return; music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
 $('cam').onclick = () => { if (NET.role === 'host') return View.camera('all'); camMode = camMode === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
 $('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log');
 $('quit').onclick = () => { if (S.phase === 'end' || confirm(NET.role === 'client' ? '要離開嗎？你的位子會由電腦接手。' : '要結束這局回到大廳嗎？')) backToLobby(); };
