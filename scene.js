@@ -134,7 +134,7 @@ let here, blocks = {}, gods = []; const GOD_COLOR = { rich: '#f0b323', luck: '#e
 // ── 狀態 → 畫面 ──
 const FACES = { 1: V(0, 1, 0), 6: V(0, -1, 0), 2: V(0, 0, 1), 5: V(0, 0, -1), 3: V(1, 0, 0), 4: V(-1, 0, 0) };
 const rest = (n, yaw) => new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromUnitVectors(FACES[n] || FACES[1], V(0, 1, 0)));
-let rollKey = '', roll = null, gameId = null, mode = 'all', held = false, turnKey = '';
+let rollKey = '', roll = null, gameId = null, mode = 'all', solo = false, held = false, turnKey = '';
 function sync(S, ME) {
   state = S.phase === 'lobby' ? null : S; me = ME;
   if (!ready) return;
@@ -238,6 +238,7 @@ function stepFx(dt) {
   if (fx.t > FX_LEN) endFx();
 }
 
+const PLAZA = V(0, 0, .85); // 擲骰子的地方
 const tmp = V(0, 0, 0), qa = new THREE.Quaternion(), clock = new THREE.Clock();
 let time = 0;
 function slot(i) { // 同一格多人時排開；站在外側，不擋房子
@@ -280,11 +281,12 @@ function frame() {
     });
     gods.forEach((g, k) => { if (!g.o) return; const y = TOP + .08 + Math.sin(time * 3 + k) * .06; if (k === 6) { const p = spot(state.god.t); g.o.position.set(p.x, y, p.z); } else { const q = tokens[k].o.position; g.o.position.set(q.x + .27, q.y + y - TOP + .1, q.z - .2); g.o.scale.setScalar(.45); } });
     const a = tokens[state.turn]; focus = a && a.o.position;
+    if (solo) focus = roll ? PLAZA : fx ? fx.p : state.step === 'roll' ? PLAZA : focus; // 單機：先看骰子，擲完再移到走棋的人；用卡片時看特效
     if (here.visible && a) { const p = spot(a.at), [w, h] = dims(a.at); here.position.x = p.x; here.position.z = p.z; here.scale.set(w, h, 1); here.material.emissiveIntensity = .4 + Math.sin(time * 5) * .3; }
   }
   // 鏡頭：全景、跟隨；自己拖過就不再自動移動，直到按鏡頭鈕
   if (!state && !still) { const a = time * .12; wantPos.set(Math.sin(a) * .62, .72, Math.cos(a) * .62).normalize().multiplyScalar(fitD * 1.02); want.set(0, 0, 0); }
-  else if (mode === 'follow' && focus) { want.set(focus.x * .8, 0, focus.z * .8); wantPos.copy(home).multiplyScalar(Math.max(6.5, fitD * .46)).add(want); }
+  else if (mode === 'follow' && focus) { want.set(focus.x * .8, 0, focus.z * (focus === PLAZA ? 1 : .8)); wantPos.copy(home).multiplyScalar(Math.max(6.5, fitD * .46)).add(want); }
   else { want.set(0, 0, 0); wantPos.copy(home).multiplyScalar(fitD); }
   if (!held) { const e = snap ? 1 : 1 - Math.exp(-dt * 3.2); ctl.target.lerp(want, e); cam.position.lerp(wantPos, e); snap = false; }
   const full = !!state && mode === 'all'; if (full !== shifted) { shifted = full; const [x, y, w, h] = shift; if (full) cam.setViewOffset(w, h, x, y, w, h); else cam.clearViewOffset(); }
@@ -304,7 +306,7 @@ new ResizeObserver(resize).observe(canvas);
 
 Object.assign(View, {
   sync, fx: startFx,
-  camera(m) { mode = m; held = false; },
+  camera(m, alone) { mode = m; solo = alone; held = false; },
   landmarks: () => MAPS[MAP].tiles.filter(x => x.mark && !M[x.mark]).map(x => x.mark), // 測試用：缺模型的景點
   screen(i) { const p = spot(i).setY(TOP).project(cam), r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }, // 測試用
   busy: () => !!roll || !!fx || tokens.some(t => t.path.length),
