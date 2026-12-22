@@ -94,7 +94,7 @@ const TOOLS = [
   { name: '購地卡', t: '站在別人的地上時，照現在的價值強制買下來。', need: '' },
   { name: '均富卡', t: '所有玩家的現金加起來平分。存款不算。', need: '' },
   { name: '陷害卡', t: '指定一位玩家進看守所。', need: 'player' },
-  { name: '遙控骰子', t: '指定這次要走 1 到 12 步。', need: 'steps' },
+  { name: '遙控骰子', t: '指定這次要走 2 到 12 步。', need: 'steps' },
 ];
 const HAND = 5;
 // 神明：第 4 輪起出現在路上，經過就會跟著你 4 回合
@@ -140,7 +140,7 @@ const rentOf = t => S.own[t].pawn ? 0 : rentAt(t, S.own[t].lv, fullSet(t), owned
 // list: [{ name, human }]；limit: 幾輪後結算，0＝玩到只剩一人
 function newGame(list, limit, map = MAP) {
   useMap(map);
-  S = { phase: 'play', id: rand(), map, step: 'roll', turn: Math.floor(rand() * list.length), round: 1, limit, own: {}, dice: [1, 1], rollN: 0, mv: 0, doubles: 0, again: false, card: null, debt: null, steps: 0, log: [], turns: 0, built: false, offer: null, offered: false, used: false, blocks: {}, god: null, refused: {}, deck: { luck: [], fate: [] }, hist: [list.map(() => START_CASH)],
+  S = { phase: 'play', id: rand(), map, step: 'roll', turn: Math.floor(rand() * list.length), round: 1, limit, own: {}, dice: [1, 1], die: 2, rollN: 0, mv: 0, doubles: 0, again: false, card: null, debt: null, steps: 0, log: [], turns: 0, built: false, offer: null, offered: false, used: false, blocks: {}, god: null, refused: {}, deck: { luck: [], fate: [] }, hist: [list.map(() => START_CASH)],
     ps: list.map((p, id) => ({ id, name: p.name, human: p.human, pos: 0, cash: START_CASH, save: 0, loan: 0, book: {}, jail: 0, free: 0, pass: 0, tools: [], god: null, out: false })) };
   S.first = S.turn; // 輪到先走的人才算新的一輪，大家回合數才一樣
   say(`遊戲開始，每人 ${money(START_CASH)}。${cur().name} 先走。`);
@@ -305,7 +305,7 @@ const ACTS = {
     const i = n % 10, x = Math.floor(n / 10), at = p.tools.indexOf(i), o = S.own[x], here = S.own[p.pos];
     if (S.used || !(n >= 0) || at < 0) return;
     const ok = [() => x < SIZE && !S.blocks[x] && !S.ps.some(q => !q.out && q.pos === x), () => o && o.by !== p.id && o.lv > 0, () => here && here.by !== p.id && !here.pawn && !hasGod(p, 'bad') && p.cash >= landWorth(p.pos), () => true,
-      () => S.ps[x] && x !== p.id && !S.ps[x].out && !S.ps[x].jail, () => x >= 1 && x <= 12 && !p.jail][i];
+      () => S.ps[x] && x !== p.id && !S.ps[x].out && !S.ps[x].jail, () => x >= 2 && x <= 12 && !p.jail][i];
     if (!ok || !ok()) return;
     S.used = true; p.tools.splice(at, 1);
     effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % SIZE][i], i === 4 ? x : -1);
@@ -314,11 +314,13 @@ const ACTS = {
     if (i === 2) { const was = S.ps[here.by], cost = landWorth(p.pos); gain(p, -cost, 'estate', `買${TILES[p.pos].name}`); gain(was, cost, 'sale', `賣${TILES[p.pos].name}`); here.by = p.id; say(`${p.name} 用購地卡，花 ${money(cost)} 買下 ${was.name} 的${TILES[p.pos].name}。`, p.id); }
     if (i === 3) { const all = alive(), each = Math.floor(all.reduce((s, q) => s + q.cash, 0) / all.length); all.forEach(q => gain(q, each - q.cash, 'card', '均富卡')); say(`${p.name} 用均富卡，每個人的現金都變成 ${money(each)}。`, p.id); }
     if (i === 4) { Object.assign(S.ps[x], { pos: JAIL, jail: 1 }); say(`${p.name} 陷害 ${S.ps[x].name}，把人送進看守所。`, p.id); }
-    if (i === 5) { const a = Math.ceil(x / 2); S.dice = [a, x - a || 1]; S.rollN++; say(`${p.name} 用遙控骰子，走 ${x} 步。`, p.id); walk(p, x); }
+    if (i === 5) { const a = Math.ceil(x / 2); S.dice = [a, x - a]; S.die = 2; S.rollN++; say(`${p.name} 用遙控骰子，走 ${x} 步。`, p.id); walk(p, x); }
   },
-  roll(p) {
-    S.dice = [0, 0].map(() => 1 + Math.floor(rand() * 6)); S.rollN++;
-    const n = S.dice[0] + S.dice[1], same = S.dice[0] === S.dice[1];
+  roll(p, kind) {
+    // 三種骰子：1＝一顆、2＝兩顆、12＝一顆 12 面；只有兩顆才有同點，所以在看守所一律用兩顆
+    const die = S.die = !p.jail && (kind === 1 || kind === 12) ? kind : 2;
+    S.dice = Array.from({ length: die === 2 ? 2 : 1 }, () => 1 + Math.floor(rand() * (die === 12 ? 12 : 6))); S.rollN++;
+    const n = S.dice.reduce((a, b) => a + b), same = S.dice[0] === S.dice[1];
     if (p.jail) {
       if (!same && p.jail < 3) { p.jail++; S.step = 'next'; return say(`${p.name} 擲出 ${S.dice.join('、')}，不是同點，繼續待在看守所。`, p.id); }
       if (!same) {
@@ -333,7 +335,7 @@ const ACTS = {
       if (++S.doubles === 3) return toJail(p, '連續三次擲出同點');
       S.again = true;
     }
-    say(`${p.name} 擲出 ${S.dice.join('、')}，走 ${n} 步${S.again ? '，同點可以再擲一次' : ''}。`, p.id);
+    say(`${p.name} ${{ 1: '擲 1 顆骰子，', 12: '擲 12 面骰，' }[die] || ''}擲出 ${S.dice.join('、')}，走 ${n} 步${S.again ? '，同點可以再擲一次' : ''}。`, p.id);
     walk(p, n);
   },
   bail(p) { if (!p.jail || p.cash < BAIL) return; gain(p, -BAIL, 'tax', '保釋金'); p.jail = 0; say(`${p.name} 付 ${money(BAIL)} 保釋金。`, p.id); },
@@ -417,6 +419,16 @@ function aiManage(p) {
   if (!p.loan && !p.save && p.cash < 1500 && vacant() > 6) return act(p.id, 'borrow', 4000);
   return false;
 }
+// 走 n 步的落點有多好：能集滿的地＞空地＞自己能蓋的地＞沒事＞要付過路費
+function stepScore(p, n) {
+  const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return !x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000;
+}
+// 電腦挑骰子：比較三種骰子的平均落點，經過起點能領錢也算；差不多就用兩顆（同點可以再擲）
+function aiDie(p) {
+  const at = n => stepScore(p, n) + (p.pos + n >= SIZE ? GO_PAY / 1000 : 0), avg = a => a.reduce((s, n) => s + at(n), 0) / a.length, six = [1, 2, 3, 4, 5, 6];
+  const one = avg(six), two = avg(six.flatMap(a => six.map(b => a + b))) + .3, twelve = avg([...six, ...six.map(n => n + 6)]);
+  return two >= one && two >= twelve ? 2 : one >= twelve ? 1 : 12;
+}
 function aiTool(p) {
   if (S.used || !p.tools.length) return false;
   const foes = alive().filter(o => o !== p), has = i => p.tools.includes(i), use = (i, x = 0) => act(p.id, 'use', i + 10 * x), lead = foes.slice().sort((a, b) => worth(b.id) - worth(a.id))[0];
@@ -426,9 +438,9 @@ function aiTool(p) {
   if (has(1)) { const t = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== p.id && S.own[t].lv >= 3).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(1, t); }
   if (has(4) && !lead.jail && vacant() > 3) return use(4, lead.id);
   if (has(0)) { const t = ownedBy(p.id).filter(t => rentOf(t) >= 800 && !S.blocks[t] && !S.ps.some(q => !q.out && q.pos === t) && foes.some(o => (t - o.pos + SIZE) % SIZE <= 12)).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(0, t); }
-  if (has(5) && !p.jail) { // 挑最好的落點：能集滿的地＞空地＞自己能蓋的地
-    const score = n => { const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return !x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000; };
-    const n = Array.from({ length: 12 }, (_, i) => i + 1).sort((a, b) => score(b) - score(a))[0]; if (score(n) > 2) return use(5, n);
+  if (has(5) && !p.jail) {
+    const score = n => stepScore(p, n);
+    const n = Array.from({ length: 11 }, (_, i) => i + 2).sort((a, b) => score(b) - score(a))[0]; if (score(n) > 2) return use(5, n);
   }
   return false;
 }
@@ -444,7 +456,7 @@ function aiMove() {
     if (p.jail && p.free) return act(p.id, 'free');
     // 還有很多空地時趕快出來買地；後期外面都是別人的飯店，待著比較安全
     if (p.jail && p.cash > 3000 && vacant() > 6) return act(p.id, 'bail');
-    return act(p.id, 'roll');
+    return act(p.id, 'roll', aiDie(p));
   }
   if (S.step === 'buy') {
     const mates = TILES.filter((y, i) => y.g && y.g === x.g && i !== p.pos), key = mates.some(y => S.own[TILES.indexOf(y)]);

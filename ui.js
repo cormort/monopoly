@@ -314,13 +314,13 @@ View.onTile = t => { if (S.phase !== 'lobby') openSheet('deed', t); };
 View.onHop = t => beep([420 + t * 13, 0, .05]);
 View.ready = () => { $('loading').hidden = true; View.sync(S, ME); };
 View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
-$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a); };
+$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a, +a.dataset.n || undefined); };
 function backToLobby() { if (NET.role === 'client') return netReset(''); if (!TEST) save('game', ''); S = { phase: 'lobby' }; changed(); }
 
 const autoOn = () => !!(S.ps && S.ps[ME] && S.ps[ME].auto && !S.ps[ME].out); // 我正交給電腦代玩
 // 現在輪到誰、發生什麼事、可以按什麼
 function status() {
-  const p = cur(), bot = autoOn(), mine = actor().id === ME && !bot, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off) => `<button data-a="${a}" class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
+  const p = cur(), bot = autoOn(), mine = actor().id === ME && !bot, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off, n) => `<button data-a="${a}" ${n ? `data-n="${n}"` : ''} class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
   if (S.wait) return ['等玩家連回來', NET.role === 'client' ? '房主在等其他人回來，到齊就會繼續。' : `還沒回來：${missing().map(p => esc(p.name)).join('、')}。請他們在手機上按「加入」，房間代碼是 ${NET.code}。`, NET.role === 'client' || !S.ps.some(p => p.human) ? '' : b('nowait', '不等了，先由電腦代打', 1)];
   if (away()) return ['等玩家連回來', '所有手機都斷線了，遊戲先暫停。重新打開手機上的遊戲就會繼續。', ''];
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
@@ -329,7 +329,7 @@ function status() {
   if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : back];
   if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
-  if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲骰子', 1)];
+  if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲 1 顆', 1, 0, 1) + b('roll', '擲 2 顆', 1, 0, 2) + b('roll', '12 面骰', 1, 0, 12)];
   if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
   if (S.step === 'build') { const o = S.own[p.pos]; return [`${x.name}要${o.lv === MAX_LV - 1 ? '蓋飯店' : '加蓋房子'}嗎？`, `費用 ${money(x.cost)}，過路費 ${money(rentOf(p.pos))} → ${money(rentAt(p.pos, o.lv + 1, fullSet(p.pos), 0))}。`, b('build', '蓋', 1) + b('pass', '先不要')]; }
   if (S.step === 'debt') return [`還差 ${money(S.debt.amt - p.cash)}`, `要付 ${money(S.debt.amt)}。領存款、貸款、典當或賣地都可以，籌到就自動付清。`, b('raise', '處理地產', 1) + b('bank', '去銀行')];
@@ -409,7 +409,7 @@ function toolPicks(i) {
   return [() => all.filter(t => !S.blocks[t] && !S.ps.some(o => !o.out && o.pos === t)).map(t => [t, far(t)]),
     () => Object.keys(S.own).map(Number).filter(t => S.own[t].by !== ME && S.own[t].lv).sort((a, b) => rentOf(b) - rentOf(a)).map(t => [t, `${S.ps[S.own[t].by].name}的${TILES[t].name}（${LV_NAME[S.own[t].lv]}）`]),
     () => { const o = S.own[p.pos]; return o && o.by !== ME && !o.pawn && !hasGod(p, 'bad') && p.cash >= landWorth(p.pos) ? [[0, `${TILES[p.pos].name}，${money(landWorth(p.pos))}`]] : []; }, () => [[0, '']],
-    () => S.ps.filter(o => o.id !== ME && !o.out && !o.jail).map(o => [o.id, o.name]), () => p.jail ? [] : Array.from({ length: 12 }, (_, k) => [k + 1, `${k + 1} 步，到${TILES[(p.pos + k + 1) % SIZE].name}`])][i]();
+    () => S.ps.filter(o => o.id !== ME && !o.out && !o.jail).map(o => [o.id, o.name]), () => p.jail ? [] : Array.from({ length: 11 }, (_, k) => [k + 2, `${k + 2} 步，到${TILES[(p.pos + k + 2) % SIZE].name}`])][i]();
 }
 const SHEETS = {
   tool() {

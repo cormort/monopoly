@@ -74,6 +74,11 @@ s = start(); s.god = { k: 'bad', t: 2 }; s.ps[0].tools = [1]; dice(1, 2); E.act(
 s = start(); s.god = { k: 'luck', t: 2 }; s.own[3] = { by: 0, lv: 0 }; dice(1, 2); E.act(0, 'roll'); E.tick(); E.act(0, 'build'); assert.equal(s.own[3].lv, 2); assert.equal(s.ps[0].cash, 14650); assert.equal(s.ps[0].tools.length, 1);
 // 衰神也不能靠卡片免費加蓋
 { const houseCard = E.CARDS.luck.findIndex(c => c.house); s = start(); s.own[3] = { by: 0, lv: 0, pawn: false }; s.ps[0].god = { k: 'bad', left: 4 }; s.step = 'card'; s.card = { deck: 'luck', i: houseCard }; E.act(0, 'ok'); assert.equal(s.own[3].lv, 0); s = start(); s.own[3] = { by: 0, lv: 0, pawn: false }; s.step = 'card'; s.card = { deck: 'luck', i: houseCard }; E.act(0, 'ok'); assert.equal(s.own[3].lv, 1); }
+// 三種骰子：走的格數等於點數；一顆和 12 面沒有同點；看守所裡一律兩顆；亂填的當兩顆
+for (const [kind, len, r, n] of [[1, 1, .99, 6], [1, 1, 0, 1], [12, 1, .99, 12], [12, 1, 0, 1], [2, 2, .99, 12], [undefined, 2, 0, 2], [null, 2, 0, 2], [7, 2, 0, 2]]) { s = start(); E.rand = () => r; E.act(0, 'roll', kind); assert.deepEqual([s.dice.length, s.ps[0].pos, s.again], [len, n, len === 2], `骰子 ${kind}`); assert.equal(s.dice.reduce((a, b) => a + b), n); }
+for (const k of [1, 12]) { s = start(); Object.assign(s.ps[0], { pos: 10, jail: 1 }); dice(3, 3); E.act(0, 'roll', k); assert.deepEqual([s.die, s.ps[0].jail, s.ps[0].pos], [2, 0, 16]); }
+// 遙控骰子：只能選 2 到 12 步，骰子點數、走的格數都要一樣
+for (let x = 0; x <= 13; x++) { s = start(); s.ps[0].tools = [5]; E.act(0, 'use', 5 + 10 * x); const ok = x >= 2 && x <= 12; assert.deepEqual([s.ps[0].pos, s.ps[0].tools.length], ok ? [x, 0] : [0, 1], `${x} 步`); if (ok) assert(s.dice[0] + s.dice[1] === x && s.dice.every(d => d >= 1 && d <= 6), `${x} 步的骰子`); }
 // 衰神也不能出價收購或使用購地卡
 s = start(); s.ps[0].god = { k: 'bad', left: 4 }; s.own[3] = { by: 1, lv: 0, pawn: false }; E.act(0, 'offer', 103); assert.equal(s.offer, null); assert.equal(s.step, 'roll');
 s = start(); s.ps[0].god = { k: 'bad', left: 4 }; s.ps[0].pos = 3; s.ps[0].tools = [2]; s.own[3] = { by: 1, lv: 0, pawn: false }; E.act(0, 'use', 2); assert.equal(s.own[3].by, 1); assert.equal(s.ps[0].tools.length, 1);

@@ -125,7 +125,7 @@ function build(id) {
   }
   ['wagon', 'wagon', 'train'].forEach((m, k) => { const o = put(model(m), 0, .14, 0, .66); o.userData.lag = (2 - k) * .38; train.push(o); board.add(o); });
   for (let k = 0; k < 5; k++) { const c = put(model('cloud'), -9 + k * 4.6, 1.2 + k % 2 * .7, -9.2 - k % 3 * 1.5, 2 + k % 3 * .5); clouds.push(c); board.add(c); }
-  dice = [0, 1].map(k => put(model('die'), -.36 + k * .72, .13 + .21, .85, .42)); dice.forEach(d => board.add(d));
+  dice = [0, 1].map(k => put(model('die'), -.36 + k * .72, .13 + .21, .85, .42)); dice.push(d12(own)); dice.forEach(d => board.add(d)); showDice();
   here = own(flat(new THREE.ShapeGeometry(rounded(1, 1, .08, .09), 3), HOT, TOP + .012, { emissive: HOT, emissiveIntensity: .5 })); here.visible = false;
   scene.add(board);
 }
@@ -134,6 +134,24 @@ let here, blocks = {}, gods = []; const GOD_COLOR = { rich: '#f0b323', luck: '#e
 // ── 狀態 → 畫面 ──
 const FACES = { 1: V(0, 1, 0), 6: V(0, -1, 0), 2: V(0, 0, 1), 5: V(0, 0, -1), 3: V(1, 0, 0), 4: V(-1, 0, 0) };
 const rest = (n, yaw) => new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromUnitVectors(FACES[n] || FACES[1], V(0, 1, 0)));
+// 12 面骰：每一面貼一張數字；D12[n - 1]＝第 n 面，用它的方向把它轉到正上方
+const D12 = [], R12 = .5;
+function d12(own) {
+  const body = own(new THREE.Mesh(new THREE.DodecahedronGeometry(R12), new THREE.MeshStandardMaterial({ color: '#6d35c4', roughness: .35, flatShading: true })), 1), at = body.geometry.attributes.position; D12.length = 0;
+  for (let i = 0; i < at.count; i += 9) { // 每面三個三角形、九個頂點
+    const [a, b, c] = [0, 1, 2].map(k => V(0, 0, 0).fromBufferAttribute(at, i + k)), n = b.sub(a).cross(c.sub(a)).normalize(), num = D12.length + 1;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.font = '84px Huninn, sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(num, 64, 68); if (num === 6 || num === 9) g.fillRect(44, 106, 40, 7);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const face = own(new THREE.Mesh(new THREE.PlaneGeometry(R12 * 1.05, R12 * 1.05), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })));
+    face.quaternion.setFromUnitVectors(V(0, 0, 1), n); face.position.copy(n).multiplyScalar(n.dot(a) + .004); body.add(face); D12.push(face);
+  }
+  return body;
+}
+let kind = 2; // 現在用哪種骰子：1、2 或 12
+const live = () => kind === 12 ? [dice[2]] : kind === 1 ? [dice[0]] : [dice[0], dice[1]];
+const dieX = k => kind === 2 ? -.36 + k * .72 : 0, dieY = () => kind === 12 ? .13 + R12 * .7947 : .34;
+const lie = (n, k) => kind === 12 && D12[n - 1] ? new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2).multiply(D12[n - 1].quaternion.clone().invert()) : rest(n, .35 - k * .6);
+function showDice() { const on = live(); dice.forEach(d => { d.visible = on.includes(d); }); on.forEach((d, k) => d.position.set(dieX(k), dieY(), .85)); }
 let rollKey = '', roll = null, gameId = null, mode = 'all', solo = false, held = false, turnKey = '';
 function sync(S, ME) {
   state = S.phase === 'lobby' ? null : S; me = ME;
@@ -144,8 +162,10 @@ function sync(S, ME) {
   if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; held = false; }
   while (tokens.length < S.ps.length) { const i = tokens.length, o = model('t' + i, PLAYER[i]); board.add(o); tokens.push({ o, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
   const rk = `${S.id}/${S.rollN}`;
-  if (rk !== rollKey) { rollKey = rk; roll = { t: 0, q: S.dice.map((n, k) => rest(n, .35 - k * .6)), spin: [V(9, 5, 7), V(-8, 6, 9)] }; }
-  else if (!roll) dice.forEach((d, k) => d.quaternion.copy(rest(S.dice[k], .35 - k * .6)));
+  if (kind !== (S.die || 2)) { kind = S.die || 2; roll = null; showDice(); }
+  if (kind === 12) D12.forEach((f, i) => f.material.color.set(i === S.dice[0] - 1 ? '#ffd23f' : '#a184dc')); // 擲出的數字標亮，才不會看成側面的
+  if (rk !== rollKey) { rollKey = rk; roll = { t: 0, q: S.dice.map(lie), spin: [V(9, 5, 7), V(-8, 6, 9)] }; }
+  else if (!roll) live().forEach((d, k) => d.quaternion.copy(lie(S.dice[k], k)));
   S.ps.forEach((p, i) => {
     const t = tokens[i], end = t.path.length ? t.path[t.path.length - 1].to : t.at;
     t.o.visible = !p.out;
@@ -257,11 +277,11 @@ function frame() {
   }
   if (roll) {
     roll.t += still ? 1 : dt; const f = Math.min(1, roll.t / .9), e = 1 - (1 - f) ** 3;
-    dice.forEach((d, k) => {
-      d.position.set(-.36 + k * .72 + (1 - e) * (k ? 1.6 : 2.1), .34 + Math.abs(Math.cos(f * Math.PI * 2.5)) * (1 - f) ** 1.3 * 1.9, .85 + (1 - e) * (1.1 - k * .7));
+    live().forEach((d, k) => {
+      d.position.set(dieX(k) + (1 - e) * (k ? 1.6 : 2.1), dieY() + Math.abs(Math.cos(f * Math.PI * 2.5)) * (1 - f) ** 1.3 * 1.9, .85 + (1 - e) * (1.1 - k * .7));
       const s = roll.spin[k], a = (1 - e); qa.setFromEuler(new THREE.Euler(s.x * a, s.y * a, s.z * a)); d.quaternion.copy(qa).multiply(roll.q[k]);
     });
-    if (f >= 1) { dice.forEach((d, k) => d.quaternion.copy(roll.q[k])); roll = null; }
+    if (f >= 1) { live().forEach((d, k) => d.quaternion.copy(roll.q[k])); roll = null; }
   }
   if (fx) stepFx(dt);
   let focus = null;
