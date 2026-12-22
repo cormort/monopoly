@@ -48,7 +48,7 @@ body.fold #app{grid-template-columns:minmax(0,1fr)}body.fold #panel{display:none
 input:not([type=range]){width:100%;height:48px;padding:0 14px;border:2px solid #9ccbc9;border-radius:12px;background:#fff;font-size:17px}
 .pick{display:flex;gap:8px;flex-wrap:wrap}.pick button{flex:1 1 52px;white-space:nowrap;padding:8px 6px}.pick [aria-pressed=true]{background:var(--ink);color:#fff}
 #map button{flex:1 1 100px;min-height:56px;font-size:18px}.row{display:flex;gap:8px}.row input{flex:1}.row button{flex:none}
-#go-btn{font-size:21px;min-height:56px}
+#go-btn{font-size:21px;min-height:56px}#room:not([hidden])~#update{display:none}
 #room{background:var(--soft);border-radius:16px;padding:14px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}#room button{background:#fff}
 #qr{width:124px;height:124px;background:#fff;border-radius:8px;overflow:hidden}#qr svg{width:100%;height:100%;display:block}#code{font-size:38px;line-height:1.1;letter-spacing:.06em}.full{grid-column:1/-1}
 .err{color:#b3140c}.err:empty{display:none}summary{min-height:44px;padding:10px 0;cursor:pointer}details ul{margin:0;padding-left:1.3em}
@@ -110,6 +110,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
    <div><div class="lab">什麼時候結束</div><div class="pick" id="limit" role="group" aria-label="結束方式"></div></div>
    <div id="room" hidden><div id="qr" role="img" aria-label="加入房間的 QR code"></div><div><div>房間代碼</div><div id="code"></div></div>
     <p class="full" id="who"></p><div class="full pick"><button id="copy">複製邀請連結</button><button id="leave">離開房間</button></div></div>
+   <button id="update" style="background:var(--sun)" hidden>有新版本，點這裡更新</button>
    <p class="err" id="err" role="alert"></p>
    <button class="go" id="resume" hidden></button>
    <button class="go" id="go-btn">開始遊戲</button>
@@ -142,6 +143,15 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 <script src="engine.js"></script>
 <script src="ui.js"></script>
 <script>document.body.append(Object.assign(document.createElement('script'), TEST ? { src: 'flat.js' } : { type: 'module', src: 'scene.js' }));</script>
-<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));</script>
+<script>
+// 新版在背景裝好就在大廳提醒（遊戲中、開著房間時不顯示）；主畫面的 App 切回來不會重新載入，所以那時也檢查一次
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const sw = navigator.serviceWorker, btn = document.getElementById('update');
+  let first = !sw.controller; // 第一次來也會觸發 controllerchange，那不是更新
+  sw.addEventListener('controllerchange', () => { btn.hidden = first; first = false; });
+  btn.onclick = () => location.reload();
+  window.addEventListener('load', () => sw.register('./sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {}));
+}
+</script>
 </body>
 </html>
