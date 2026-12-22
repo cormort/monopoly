@@ -118,6 +118,15 @@ E.rand = Math.random;
 for (const map of Object.keys(E.MAPS)) for (const n of map === 'tw' ? [2, 3, 4, 6] : [4]) { E.useMap(map); const R = [];
   let open = 0; const N = 150; let offers = 0, loans = 0; for (let g = 0; g < N; g++) { s = start(n, false); let k = 0; while (s.phase === 'play' && k++ < 60000) { E.tick(); s.ps.forEach(p => assert(p.cash >= 0 && p.save >= 0 && p.loan >= 0 && Number.isInteger(p.cash + p.save + p.loan), JSON.stringify(p))); } if (s.phase === 'play') open++; if (s.log.some(l => /成交/.test(l.text))) offers++; if (s.log.some(l => /借了/.test(l.text))) loans++; R.push(s.round); }
   assert.equal(open, 0); R.sort((a, b) => a - b); console.log(`${E.MAPS[map].name} ${n} 人：輪數中位 ${R[N / 2]}，九成在 ${R[N * .9]} 輪內，沒分出勝負 ${open}/${N}；最後 120 則紀錄裡有成交的 ${offers} 局、有貸款的 ${loans} 局`); }
+// 電腦代玩：不用輪到自己就能開關；開著時電腦幫真人走，關掉就停下來等；電腦、出局的人和亂填的座位不能開
+s = start(3); assert(E.act(1, 'auto', 1)); assert(!E.act(1, 'auto', 1), '已經開了'); assert(!E.needsTick()); assert(E.act(0, 'auto', 1)); assert(E.needsTick()); { const n = s.rollN; for (let k = 0; k < 5; k++) E.tick(); assert(s.rollN > n, '電腦要幫他擲骰'); }
+s = start(3); E.act(0, 'auto', 1); E.act(0, 'auto', 0); { const n = s.rollN; assert(!E.needsTick()); E.tick(); assert.equal(s.rollN, n); }
+s.ps[1].out = true; s.ps[2].human = false; for (const i of [-1, 1, 2, 9]) assert(!E.act(i, 'auto', 1));
+s = start(3); s.ps.forEach((_, i) => E.act(i, 'auto', 1)); for (let k = 0; s.phase === 'play' && k < 60000; k++) E.tick(); assert.equal(s.phase, 'end');
+// 狀態列的增減和原因：每一步都要和現金實際的變動對得上，而且說得出原因
+s = start(); dice(1, 2); E.act(0, 'roll'); run(); E.act(0, 'buy'); assert.deepEqual([s.ps[0].last.d, s.ps[0].last.why], [-700, ['買' + E.TILES[3].name]]);
+run(); dice(2, 1); E.act(1, 'roll'); run(); for (const [i, d] of [[1, -70], [0, 70]]) assert.deepEqual([s.ps[i].last.d, s.ps[i].last.why], [d, [E.TILES[3].name + '過路費']]);
+E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (let g = 0; g < 8; g++) { s = start(4, false); for (let k = 0; s.phase === 'play' && k < 60000; k++) { const was = s.ps.map(p => p.cash); E.tick(); s.ps.forEach((p, i) => { if (p.out) return; const l = p.last && p.last.k === s.mv ? p.last : { d: 0, why: [] }; assert.equal(p.cash - was[i], l.d, JSON.stringify(l)); assert(l.why.every(w => typeof w === 'string' && w && w.length <= 12 && !/undefined/.test(w)), JSON.stringify(l)); }); } } }
 // 存檔再讀回來，遊戲照樣能玩到結束
 E.useMap('tw'); s = start(4, false); for (let k = 0; E.S.phase === 'play' && k < 60000; k++) { E.S = JSON.parse(JSON.stringify(E.S)); E.tick(); } assert.equal(E.S.phase, 'end');
 console.log('ok');

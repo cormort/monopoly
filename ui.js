@@ -314,19 +314,20 @@ View.onTile = t => { if (S.phase !== 'lobby') openSheet('deed', t); };
 View.onHop = t => beep([420 + t * 13, 0, .05]);
 View.ready = () => { $('loading').hidden = true; View.sync(S, ME); };
 View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
-$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a); };
+$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a); };
 function backToLobby() { if (NET.role === 'client') return netReset(''); if (!TEST) save('game', ''); S = { phase: 'lobby' }; changed(); }
 
+const autoOn = () => !!(S.ps && S.ps[ME] && S.ps[ME].auto && !S.ps[ME].out); // 我正交給電腦代玩
 // 現在輪到誰、發生什麼事、可以按什麼
 function status() {
-  const p = cur(), mine = actor().id === ME, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off) => `<button data-a="${a}" class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
+  const p = cur(), bot = autoOn(), mine = actor().id === ME && !bot, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off) => `<button data-a="${a}" class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
   if (S.wait) return ['等玩家連回來', NET.role === 'client' ? '房主在等其他人回來，到齊就會繼續。' : `還沒回來：${missing().map(p => esc(p.name)).join('、')}。請他們在手機上按「加入」，房間代碼是 ${NET.code}。`, NET.role === 'client' || !S.ps.some(p => p.human) ? '' : b('nowait', '不等了，先由電腦代打', 1)];
   if (away()) return ['等玩家連回來', '所有手機都斷線了，遊戲先暫停。重新打開手機上的遊戲就會繼續。', ''];
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
-  const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '';
-  if (S.step === 'offer') { const o = S.offer, q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, '']; }
-  if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : ''];
-  if (!mine) return [`輪到${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, ''];
+  const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '', back = bot ? b('manual', '換我自己玩') : '';
+  if (S.step === 'offer') { const o = S.offer, q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, back]; }
+  if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : back];
+  if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
   if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲骰子', 1)];
   if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
@@ -379,7 +380,7 @@ sheetEl.onclick = e => {
   if (b.dataset.do) send(b.dataset.do, +b.dataset.n);
 };
 sheetEl.oninput = e => { if (e.target.id !== 'amt') return; const m = +e.target.max; bankAmt = Math.min(m, +e.target.value); $('amt-n').textContent = money(bankAmt); $('amt-go').disabled = !bankAmt; };
-const can = a => S.phase === 'play' && actor().id === ME && (ALLOWED[S.step] || []).includes(a);
+const can = a => S.phase === 'play' && actor().id === ME && !autoOn() && (ALLOWED[S.step] || []).includes(a);
 const gcol = t => TILES[t].g ? `var(--${TILES[t].g})` : '#6fa5aa';
 // 這塊地現在能做的事；做不到的說明原因，不要只給灰色按鈕
 function lotOps(t) {
@@ -401,7 +402,7 @@ function lotOps(t) {
 }
 const lot = t => { const o = S.own[t], x = TILES[t]; return `<div class="lot" style="--g:${gcol(t)}"><div><span class="name">${x.name}</span> <span class="note">${o.by === ME ? '' : esc(S.ps[o.by].name) + '・'}${o.pawn ? '典當中' : x.cost ? LV_NAME[o.lv] : '車站'}${o.by === ME && x.g && fullSet(t) ? '・已集滿' : ''}</span></div><div>${o.pawn ? '收不到過路費' : `過路費 ${money(rentOf(t))}`}</div><div class="ops">${lotOps(t)}</div></div>`; };
 const head = (title, g) => `<div class="dh ${g ? 'w' : ''}" style="${g ? `--g:${g}` : ''}"><h2 id="sheet-t">${title}</h2><button data-x>關閉</button></div><div class="db">`;
-const when = () => !S.ps[ME] || S.phase !== 'play' || S.ps[ME].out ? '' : S.step === 'debt' && S.turn === ME ? `<p class="err">還差 ${money(S.debt.amt - S.ps[ME].cash)}，籌到就自動付清。</p>` : can('save') ? '' : '<p class="note">輪到你、擲骰子之前才能操作，現在先看看。</p>';
+const when = () => !S.ps[ME] || S.phase !== 'play' || S.ps[ME].out ? '' : S.step === 'debt' && S.turn === ME ? `<p class="err">還差 ${money(S.debt.amt - S.ps[ME].cash)}，籌到就自動付清。</p>` : can('save') ? '' : `<p class="note">${autoOn() ? '電腦代玩中，按「換我自己玩」才能操作。' : '輪到你、擲骰子之前才能操作，現在先看看。'}</p>`;
 // 這張道具卡現在能用在哪些對象：[值, 顯示文字]
 function toolPicks(i) {
   const p = S.ps[ME], far = t => `${TILES[t].name}（前方 ${(t - p.pos + SIZE) % SIZE} 格）`, all = TILES.map((x, t) => t).sort((a, b) => (a - p.pos + SIZE) % SIZE - (b - p.pos + SIZE) % SIZE);
@@ -468,16 +469,17 @@ function renderGame() {
   const rk = `${S.id}/${S.rollN}`; if (rk !== lastRoll) { if (S.rollN) beep([200, .1, .04], [260, .35, .04], [220, .6, .04], [180, .8, .05]); lastRoll = rk; }
   const [title, sub, acts] = status();
   $('title').innerHTML = title; $('sub').innerHTML = sub; if (acts !== lastActs) $('acts').innerHTML = lastActs = acts;
-  const tk = `${S.id}/${S.turns}/${S.step === 'offer'}`; if (tk !== lastTurn) { lastTurn = tk; lastCash = lastCash.id === S.id ? lastCash : []; if (S.phase === 'play' && actor().id === ME) { beep([659, 0], [880, .1, .15]); if (sheet) renderSheet(); } }
+  const tk = `${S.id}/${S.turns}/${S.step === 'offer'}`; if (tk !== lastTurn) { lastTurn = tk; lastCash = lastCash.id === S.id ? lastCash : []; if (S.phase === 'play' && actor().id === ME && !autoOn()) { beep([659, 0], [880, .1, .15]); if (sheet) renderSheet(); } }
   const c = $('card'), ck = S.step === 'card' ? `${S.id}/${S.turns}/${S.log.length}/${S.card.i}` : ''; c.hidden = !ck;
   if (ck && ck !== lastCard) { c.style.setProperty('--k', S.card.deck === 'luck' ? '#e8382f' : '#6d35c4'); c.children[0].textContent = S.card.deck === 'luck' ? '機會' : '命運'; c.children[1].textContent = cardText(S.card.deck, S.card.i); c.children[2].textContent = S.card.deck === 'luck' ? '?' : '!'; beep([523, 0], [784, .09, .16]); }
   lastCard = ck;
+  const self = S.ps[ME]; $('b-auto').hidden = !self; $('b-auto').disabled = !self || self.out || S.phase !== 'play'; $('b-auto').setAttribute('aria-pressed', String(autoOn()));
   $('b-tool').textContent = `道具 ${S.ps[ME] ? S.ps[ME].tools.length : 0}`;
   $('round').textContent = `第 ${Math.min(S.round, S.limit || Infinity)}${S.limit ? `／${S.limit}` : ''} 輪${inflation() > 1 ? `・過路費 ×${inflation()}` : ''}${NET.role && NET.code ? `・房間 ${NET.code}` : ''}`;
-  // 現金有變就標出差額，到下一次變動為止
-  if (lastCash.id !== S.id) lastCash = Object.assign(S.ps.map(p => [p.cash, 0]), { id: S.id });
-  S.ps.forEach((p, i) => { const l = lastCash[i]; if (l && p.cash !== l[0]) { lastCash[i] = [p.cash, p.cash - l[0]]; if (i === ME) beep(p.cash > l[0] ? [988, 0] : [247, 0], p.cash > l[0] ? [1319, .08, .14] : [196, .1, .16]); } });
-  const ps = S.ps.map((p, i) => { const d = (lastCash[i] || [])[1]; return `<div class="pl ${i === S.turn && S.phase === 'play' ? 'turn' : ''} ${p.out ? 'out' : ''}" style="--o:${PLAYER[i]}"><div><div class="n">${esc(p.name.replace('（電腦）', ''))}${i === ME ? '（你）' : ''}</div><small>${p.human ? '' : '電腦・'}${p.out ? '破產' : `${ownedBy(i).length} 塊地・淨資產 ${money(worth(i))}`}${p.save ? `・存款 ${money(p.save)}` : ''}${p.loan ? `・貸款 ${money(p.loan)}` : ''}${p.free ? `・交保卡 ${+p.free}` : ''}${p.pass ? `・免過路費 ${+p.pass}` : ''}${p.tools.length ? `・道具 ${p.tools.length}` : ''}${NET.role === 'client' && i === ME && NET.pin ? `・重連碼 ${esc(NET.pin)}` : ''}</small>${NET.role === 'host' && p.pin && !p.human && !p.out ? `<small class="flag">斷線・重連碼 ${esc(p.pin)}</small>` : ''}${p.god ? `<small class="flag">${GODS[p.god.k].name}跟著，剩 ${+p.god.left} 回合</small>` : ''}${p.jail ? '<small class="flag">在看守所</small>' : ''}</div><div class="c">${p.out ? '破產' : money(p.cash)}${d && !p.out ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('en-US')}</span>` : ''}</div></div>`; }).join('');
+  // 現金有變就出聲；差額和原因由規則那邊記在 p.last，顯示到下一次變動為止
+  if (lastCash.id !== S.id) lastCash = Object.assign(S.ps.map(p => p.cash), { id: S.id });
+  S.ps.forEach((p, i) => { const l = lastCash[i]; if (p.cash !== l) { lastCash[i] = p.cash; if (i === ME) beep(p.cash > l ? [988, 0] : [247, 0], p.cash > l ? [1319, .08, .14] : [196, .1, .16]); } });
+  const ps = S.ps.map((p, i) => { const d = p.last ? +p.last.d : 0; return `<div class="pl ${i === S.turn && S.phase === 'play' ? 'turn' : ''} ${p.out ? 'out' : ''}" style="--o:${PLAYER[i]}"><div><div class="n">${esc(p.name.replace('（電腦）', ''))}${i === ME ? '（你）' : ''}</div><small>${p.human ? p.auto ? '電腦代玩・' : '' : '電腦・'}${p.out ? '破產' : `${ownedBy(i).length} 塊地・淨資產 ${money(worth(i))}`}${p.save ? `・存款 ${money(p.save)}` : ''}${p.loan ? `・貸款 ${money(p.loan)}` : ''}${p.free ? `・交保卡 ${+p.free}` : ''}${p.pass ? `・免過路費 ${+p.pass}` : ''}${p.tools.length ? `・道具 ${p.tools.length}` : ''}${NET.role === 'client' && i === ME && NET.pin ? `・重連碼 ${esc(NET.pin)}` : ''}</small>${NET.role === 'host' && p.pin && !p.human && !p.out ? `<small class="flag">斷線・重連碼 ${esc(p.pin)}</small>` : ''}${p.god ? `<small class="flag">${GODS[p.god.k].name}跟著，剩 ${+p.god.left} 回合</small>` : ''}${p.jail ? '<small class="flag">在看守所</small>' : ''}</div><div class="c">${p.out ? '破產' : money(p.cash)}</div>${d && !p.out ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('en-US')} ${esc(p.last.why.join('、'))}</span>` : ''}</div>`; }).join('');
   if (ps !== lastPs) $('ps').innerHTML = lastPs = ps;
   const logKey = `${S.id}/${S.log.length}/${S.log.length && S.log[S.log.length - 1].text}`;
   if (logKey !== lastLog) { lastLog = logKey; $('log').innerHTML = logHtml(S.log); $('log').scrollTop = 1e9; }
@@ -509,7 +511,7 @@ $('full').onclick = async () => { try { await (isFull() ? (document.exitFullscre
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('full').textContent = isFull() ? '離開全螢幕' : '全螢幕'; });
 $('bgm').onclick = () => { if (music && blocked) return; music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
 $('cam').onclick = () => { if (TEST) { speed = { 1: 5, 5: 0, 0: 1 }[speed]; labels(); return schedule(); } if (NET.role === 'host') return View.camera('all'); camMode = cam() === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
-$('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log');
+$('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log'); $('b-auto').onclick = () => send('auto', autoOn() ? 0 : 1);
 $('quit').onclick = () => { const c = NET.role === 'client'; if (TEST || (S.phase === 'end' && !c)) return backToLobby(); ask(c ? '要離開嗎？' : '要結束這局嗎？', S.phase === 'end' ? '離開後要重新掃碼才能再加入。' : c ? '你的位子會由電腦接手。' : NET.role ? '所有人都會回到大廳，這局不會保留。' : '會回到大廳，這局不會保留。', c ? '離開' : '結束這局', backToLobby); };
 const ready0 = View.ready; View.ready = () => { ready0(); camNow = ''; syncCam(); };
 if (TEST) Object.assign($('mode'), { href: './', textContent: '回到一般版（3D）' });

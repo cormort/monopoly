@@ -56,11 +56,11 @@ input:not([type=range]){width:100%;height:48px;padding:0 14px;border:2px solid #
 #play{display:flex;flex-direction:column;gap:12px;height:100%}
 #say{background:var(--soft);border-radius:16px;padding:14px 16px;min-height:150px;display:flex;flex-direction:column;justify-content:center;text-align:center}
 #say b{font-weight:400;font-size:23px;line-height:1.25}#acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}#acts:empty{display:none}#acts button{background:#fff}#acts button.go{background:var(--hot)}
-#nav{display:flex;gap:8px}#nav button{flex:1;padding:8px 6px;white-space:nowrap}select{font:inherit;font-size:15px;color:inherit;min-height:44px;max-width:100%;padding:6px 10px;border:2px solid #9ccbc9;border-radius:12px;background:#fff}#b-log{display:none}
+#nav{display:flex;gap:8px}#nav button{flex:1;padding:8px 6px;white-space:nowrap}#nav [aria-pressed=true]{background:var(--ink);color:#fff}select{font:inherit;font-size:15px;color:inherit;min-height:44px;max-width:100%;padding:6px 10px;border:2px solid #9ccbc9;border-radius:12px;background:#fff}#b-log{display:none}
 #ps{display:grid;gap:6px}
 .pl{width:100%;display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:0 10px;background:var(--soft);border-radius:12px;padding:7px 12px}
 .pl::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--o)}.pl.turn{background:var(--sun)}.pl.out{opacity:.5}.pl .c{font-size:18px;text-align:right}.pl small{display:block;font-size:13px;color:var(--mute)}.pl.turn small{color:#4d3c00}.pl .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.up,.down{font-size:13px;display:block}.up{color:#0c6b3f}.down{color:#b3140c}
+.pl::before,.pl>div:first-child{grid-row:1/3}.up,.down{font-size:13px;grid-area:2/3;text-align:right}.up{color:#0c6b3f}.down{color:#b3140c}
 #log,.log{overflow-y:auto;font-size:15px}#log{flex:1 1 90px;min-height:90px}#log p,.log p{padding:2px 0 2px 10px;border-left:4px solid var(--o,#cfe0df);margin-bottom:4px}
 /* 大螢幕：平板接電視，字放大、不放操作按鈕 */
 .tv #nav{display:none}.tv #say b{font-size:34px}.tv #say p{font-size:20px}.tv .pl{padding:10px 14px}.tv .pl .n{font-size:22px}.tv .pl .c{font-size:24px}.tv .pl small{font-size:15px}.tv #log{font-size:17px}.tv #qr{width:240px;height:240px}
@@ -91,7 +91,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
  body.lobby{overflow:auto}body.lobby #app{height:auto;grid-template:34dvh auto/minmax(0,1fr)}#panel{padding:16px;overflow:visible}#setup{margin:0}#stage h1{font-size:44px}
  body.game #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}body.game.fold #app,body.lobby.fold #app{height:100dvh;grid-template:minmax(0,1fr)/minmax(0,1fr)}body.game #panel{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}#play{gap:8px;height:auto}
  #say{min-height:126px;padding:10px 12px}#say b{font-size:20px}#say p{font-size:15px;line-height:1.35}#log{display:none}#b-log{display:block}
- #ps{grid-template-columns:1fr 1fr;order:-1;gap:5px}.pl{padding:4px 8px;gap:0 7px;grid-template-columns:10px 1fr auto}.pl::before{width:10px;height:10px}.pl .n{font-size:14px}.pl .c{font-size:15px}.pl small{display:none}.pl .flag{display:block}
+ #ps{grid-template-columns:1fr 1fr;order:-1;gap:5px}.pl{padding:4px 8px;gap:0 7px;grid-template-columns:10px 1fr auto}.pl::before{width:10px;height:10px}.pl .n{font-size:14px}.pl .c{font-size:15px}.pl small{display:none}.pl .flag{display:block}.pl>div:first-child{grid-row:1}.up,.down{grid-area:2/2/3/-1;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  #hud{inset:8px 8px auto}#hud{gap:5px}#tools{gap:5px}#hud button,#round{font-size:13px;padding:6px 7px;white-space:nowrap}#round{line-height:32px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -129,11 +129,12 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
     <li>擲出同點可以再擲一次，連續三次同點要進看守所。</li>
     <li>第 11 輪起，每 5 輪過路費漲一次，車站不漲。玩 10 輪或 20 輪時，一次最多付 8,000 元；選「剩一人」就沒有上限。</li>
     <li>錢不夠付時要籌錢，全部賣光還不夠就破產。時間到，淨資產最多的人贏。</li>
+    <li>想休息或看電腦玩，按「代玩」就由電腦幫你擲骰、買賣地和管錢，隨時可以按「換我自己玩」接回來。</li>
     <li>遊戲會自動存在這台裝置（多人時是房主那台）。不小心關掉或重新整理，回來按「繼續上一局」就好。</li></ul></details>
   </div>
   <div id="play" hidden>
    <div id="say"><b id="title" aria-live="polite"></b><p id="sub"></p><div id="acts"></div></div>
-   <div id="nav"><button id="b-land">地產</button><button id="b-bank">銀行</button><button id="b-tool">道具</button><button id="b-log">紀錄</button></div>
+   <div id="nav"><button id="b-land">地產</button><button id="b-bank">銀行</button><button id="b-tool">道具</button><button id="b-log">紀錄</button><button id="b-auto" aria-pressed="false">代玩</button></div>
    <div id="ps"></div><div id="log" aria-live="polite"></div>
   </div>
  </section>
