@@ -66,7 +66,9 @@ const OFFER_X = [1, 1.5, 2]; // 向別人收購時的出價倍數
 const PASS_MIN = 1000; // 免付過路費卡在過路費滿這個數字時自動使用
 const BOOK = { salary: '起點獎金', rentIn: '收過路費', rentOut: '付過路費', estate: '買地蓋屋', sale: '賣地典當', interest: '利息', card: '機會命運', tax: '稅金保釋金' };
 // 卡片：cash 向銀行收付、each 跟每位玩家收付、go 前進到某格、trip 前往地圖的目的地、back 後退、fix 每棟房子的修繕費、near 最近的車站、
-// cashPct／savePct 現金或存款按比例增減、house 免費加蓋、quake 房子倒一棟、gap 最有錢的補貼最沒錢的、tool 道具卡、allSave／allTax／shock 影響所有人的新聞、jail、free、pass
+// cashPct／savePct 現金或存款按比例增減、house 免費加蓋、quake 房子倒一棟、gap 最有錢的補貼最沒錢的、tool 道具卡、allSave／allTax／shock 影響所有人的新聞、jail、free、pass、
+// perLand 每塊地收付、allCash 每人都領、loanPct 貸款減幾成、god 神明跟著你、swap 跟隨機一人換位置、steal 抽走別人一張道具卡、again 再擲一次、amnesty 放出看守所的人
+// 新卡一律加在最後面：存檔裡的牌堆記的是編號
 const CARDS = {
   luck: [
     { t: '發票中獎，領 2,000 元。', cash: 2000 }, { t: '股票配息，領 1,000 元。', cash: 1000 }, { trip: 0 },
@@ -76,6 +78,9 @@ const CARDS = {
     { t: '趕車！前進到最近的車站。', near: 1 }, { t: '建商送你一棟房子，蓋在你最貴的地上。', house: 1 }, { t: '銀行週年慶，存款多給你一成。', savePct: 10 },
     { t: '路邊抽獎，拿到一張道具卡。', tool: 1 }, { t: '好友送你一張道具卡。', tool: 1 },
     { t: '信用卡被盜刷，付 1,200 元。', cash: -1200 }, { t: '兼差賺外快，領 800 元。', cash: 800 },
+    { t: '新聞：政府普發現金，每個人領 1,000 元。', allCash: 1000 }, { t: '去廟裡拜拜，財神跟著你回家。', god: 'rich' }, { t: '精神特別好，可以再擲一次骰子。', again: 1 },
+    { t: '地主聯誼會發紅包，每塊地領 200 元。', perLand: 200 }, { t: '坐過站了，跟隨機一位玩家交換位置。', swap: 1 }, { t: '手氣真好，從別人手上抽走一張道具卡。', steal: 1 },
+    { t: '銀行推出紓困，你的貸款少兩成。', loanPct: 20 }, { t: '一路綠燈，前進 3 格。', back: -3 }, { t: '網購買太多，付 900 元。', cash: -900 }, { t: '賣掉二手物品，領 700 元。', cash: 700 },
   ],
   fate: [
     { t: '今天你生日，每位玩家送你 300 元。', each: 300 }, { t: '你請大家喝珍奶，付給每位玩家 200 元。', each: -200 }, { t: '尾牙抽中大獎，領 1,500 元。', cash: 1500 },
@@ -85,6 +90,9 @@ const CARDS = {
     { t: '現金最多的人，補貼現金最少的人 1,000 元。', gap: 1000 }, { t: '阿嬤包紅包給你，領 600 元。', cash: 600 }, { t: '拿到免付過路費卡，過路費滿 1,000 元時自動使用。', pass: 1 },
     { t: '新聞：銀行加發利息，每個人的存款多一成。', allSave: 10 }, { t: '新聞：全面查稅，每個人繳現金的一成。', allTax: 10 }, { t: '新聞：發生地震，有一區的房子各倒一棟。', shock: 1 },
     { t: '睡過頭，後退 2 格。', back: 2 },
+    { t: '地價稅單來了，每塊地付 150 元。', perLand: -150 }, { t: '踩到狗大便，衰神纏上你了。', god: 'bad' }, { t: '投資失利，窮神找上門。', god: 'poor' }, { t: '扶老人過馬路，福神跟著你。', god: 'luck' },
+    { t: '新聞：大赦，看守所裡的人全部釋放。', amnesty: 1 }, { t: '搭錯車，跟隨機一位玩家交換位置。', swap: 1 }, { t: '朋友結婚，包 600 元紅包。', cash: -600 },
+    { t: '冷氣壞了，付 1,000 元換新。', cash: -1000 }, { t: '投稿得獎，領 900 元。', cash: 900 }, { t: '跟團旅遊撿到便宜，前進到最近的車站。', near: 1 },
   ],
 };
 // 道具卡：擲骰前用，每回合一張，最多拿 5 張。need＝要指定什麼
@@ -141,7 +149,7 @@ const rentOf = t => S.own[t].pawn ? 0 : rentAt(t, S.own[t].lv, fullSet(t), owned
 function newGame(list, limit, map = MAP) {
   useMap(map);
   S = { phase: 'play', id: rand(), map, step: 'roll', turn: Math.floor(rand() * list.length), round: 1, limit, own: {}, dice: [1, 1], die: 2, rollN: 0, mv: 0, doubles: 0, again: false, card: null, debt: null, steps: 0, log: [], turns: 0, built: false, offer: null, offered: false, used: false, blocks: {}, god: null, refused: {}, deck: { luck: [], fate: [] }, hist: [list.map(() => START_CASH)],
-    ps: list.map((p, id) => ({ id, name: p.name, human: p.human, pos: 0, cash: START_CASH, save: 0, loan: 0, book: {}, jail: 0, free: 0, pass: 0, tools: [], god: null, out: false })) };
+    ps: list.map((p, id) => ({ id, name: p.name, human: p.human, iq: p.iq ?? 1, mood: p.mood ?? 0, pos: 0, cash: START_CASH, save: 0, loan: 0, book: {}, jail: 0, free: 0, pass: 0, tools: [], god: null, out: false })) };
   S.first = S.turn; // 輪到先走的人才算新的一輪，大家回合數才一樣
   say(`遊戲開始，每人 ${money(START_CASH)}。${cur().name} 先走。`);
 }
@@ -160,7 +168,7 @@ function walk(p, n) {
   while (k < Math.abs(n)) {
     k++; p.pos = (p.pos + d + SIZE) % SIZE;
     if (d > 0 && p.pos === 0) passGo(p);
-    if (S.god && S.god.t === p.pos) meetGod(p);
+    if (S.god && S.god.t === p.pos) { const k = S.god.k; S.god = null; meetGod(p, k); }
     if (S.blocks[p.pos]) { delete S.blocks[p.pos]; say(`${p.name} 撞上${TILES[p.pos].name}的路障，停了下來。`, p.id); break; }
   }
   S.steps = k * d;
@@ -169,8 +177,8 @@ function getTool(p, i = Math.floor(rand() * TOOLS.length)) {
   if (p.tools.length >= HAND) return say(`${p.name} 的道具卡滿了，沒辦法再拿。`, p.id);
   p.tools.push(i); say(`${p.name} 拿到${TOOLS[i].name}。`, p.id);
 }
-function meetGod(p) {
-  const k = S.god.k; S.god = null; p.god = { k, left: GOD_TURNS };
+function meetGod(p, k) {
+  p.god = { k, left: GOD_TURNS };
   say(`${p.name} 遇到${GODS[k].name}！${GODS[k].t}`, p.id);
   if (k === 'rich') gain(p, 1000, 'card', '財神');
   if (k === 'luck') getTool(p);
@@ -259,6 +267,14 @@ function useCard() {
   else if (c.free) p.free++;
   else if (c.pass) p.pass++;
   else if (c.tool) getTool(p);
+  else if (c.perLand) { const n = mine.length * c.perLand; if (!n) say(`${p.name} 沒有地，什麼事也沒發生。`, p.id); else if (n < 0) charge(-n, -1, '依卡片', 'tax', tag); else { gain(p, n, 'card', tag); say(`${p.name} 有 ${mine.length} 塊地，領 ${money(n)}。`, p.id); } }
+  else if (c.allCash) alive().forEach(o => gain(o, c.allCash, 'card', '普發現金'));
+  else if (c.loanPct) { const n = Math.round(p.loan * c.loanPct / 100); p.loan -= n; p.book.card = (p.book.card || 0) + n; say(n ? `${p.name} 的貸款少了 ${money(n)}。` : `${p.name} 沒有貸款，用不到。`, p.id); }
+  else if (c.god) meetGod(p, c.god);
+  else if (c.again) S.again = true;
+  else if (c.swap) { const free = others.filter(o => !o.jail), o = free[Math.floor(rand() * free.length)]; if (!o) say('其他人都在看守所，沒人可以交換。'); else { [p.pos, o.pos] = [o.pos, p.pos]; say(`${p.name} 和 ${o.name} 交換位置，到了${TILES[p.pos].name}。`, p.id); } }
+  else if (c.steal) { const has = others.filter(o => o.tools.length), o = has[Math.floor(rand() * has.length)]; if (!o) say('其他人都沒有道具卡，抽不到。'); else if (p.tools.length >= HAND) say(`${p.name} 的道具卡滿了，沒辦法再拿。`, p.id); else { const i = o.tools.splice(Math.floor(rand() * o.tools.length), 1)[0]; p.tools.push(i); say(`${p.name} 從 ${o.name} 手上抽走${TOOLS[i].name}。`, p.id); } }
+  else if (c.amnesty) { const out = alive().filter(o => o.jail); out.forEach(o => { o.jail = 0; }); say(out.length ? `${out.map(o => o.name).join('、')} 離開看守所。` : '看守所裡沒有人。'); }
   else if (c.allSave) alive().forEach(o => { const n = Math.round(o.save * c.allSave / 100); o.save += n; o.book.interest = (o.book.interest || 0) + n; });
   else if (c.allTax) alive().forEach(o => gain(o, -Math.round(o.cash * c.allTax / 100), 'tax', '全面查稅'));
   else if (c.shock) { const g = 'ABCDEF'[Math.floor(rand() * 6)], hit = Object.keys(S.own).filter(t => TILES[t].g === g && S.own[t].lv); hit.forEach(t => S.own[t].lv--); say(`震央在${GROUPS[g]}，${hit.length ? `${hit.map(t => TILES[t].name).join('、')}各倒一棟` : '還好沒有房子倒'}。`); }
@@ -401,46 +417,69 @@ function act(seat, a, t) {
 const groupOf = t => TILES.map((x, i) => i).filter(i => TILES[i].g && TILES[i].g === TILES[t].g);
 const holds = (i, t) => groupOf(t).filter(x => S.own[x] && S.own[x].by === i).length;
 const vacant = () => TILES.filter((y, i) => y.price && !S.own[i]).length;
+// 智商 iq：0 簡單（常常亂選、漏做）、1 普通、2 聰明（看前方的危險決定留多少現金）
+// 個性：buf 留的現金乘幾倍、far 愛走遠、mean 愛用卡片害人、deal 愛買賣地。電腦代玩、代打真人時一律用普通的
+const MOODS = [{ name: '普通', buf: 1 }, { name: '保守', buf: 2 }, { name: '大膽', buf: .4, far: 1 }, { name: '搗蛋', buf: 1, mean: 1 }, { name: '生意人', buf: 1, deal: 1 }];
+const mood = p => !p.human && MOODS[p.mood] || MOODS[0], iq = p => p.human ? 1 : p.iq ?? 1;
+const slip = (p, x) => iq(p) === 0 && rand() < x; // 笨電腦有 x 的機會出錯
+// 花完錢手上至少要留多少
+function reserve(p, n) {
+  if (iq(p) === 2) { let worst = 0; for (let k = 1; k <= 12; k++) { const t = (p.pos + k) % SIZE, o = S.own[t]; if (o && o.by !== p.id) worst = Math.max(worst, rentOf(t)); } n = Math.min(n, Math.max(200, worst)); }
+  return n * mood(p).buf;
+}
 // 擲骰前先管帳：每次只做一件事，條件都有留緩衝，不會存了又領、借了又還
 function aiManage(p) {
   const mine = ownedBy(p.id), keep = vacant() > 4 ? 6000 : 3500;
   if (p.cash < 1200 && p.save) return act(p.id, 'take', Math.min(p.save, 3000));
-  if (p.loan && p.cash > 4000) return act(p.id, 'repay', Math.min(p.loan, p.cash - 3000));
+  if (p.loan && p.cash > 4000 && !(iq(p) === 2 && vacant() > 10)) return act(p.id, 'repay', Math.min(p.loan, p.cash - 3000));
   const back = mine.find(t => S.own[t].pawn && p.cash - redeemCost(t) > 2500);
   if (back != null) return act(p.id, 'redeem', back);
-  const up = S.built || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && fullSet(t) && canBuild(t) && p.cash - TILES[t].cost > 2000).sort((a, b) => S.own[a].lv - S.own[b].lv || TILES[b].price - TILES[a].price)[0];
+  const up = S.built || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && fullSet(t) && canBuild(t) && p.cash - TILES[t].cost > reserve(p, 2000)).sort((a, b) => S.own[a].lv - S.own[b].lv || TILES[b].price - TILES[a].price)[0];
   if (up != null) return act(p.id, 'up', up);
-  // 只差一塊就集滿：先出 1.5 倍，被拒絕過就加到 2 倍
+  // 只差一塊就集滿（生意人，和玩到剩一人的聰明電腦，差兩塊就開始收）：先出 1.5 倍，被拒絕過就加到 2 倍
   const bid = t => (S.refused[t] ? 2 : 1);
-  const want = S.offered || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && holds(p.id, t) === groupOf(t).length - 1).map(t => groupOf(t).find(x => !isMine(p, x)))
-    .find(t => S.own[t] && !S.own[t].pawn && p.cash + p.save - landWorth(t) * OFFER_X[bid(t)] > 2500 && !(S.round - S.refused[t] < 5));
+  const want = S.offered || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && holds(p.id, t) >= groupOf(t).length - (mood(p).deal || iq(p) === 2 && !S.limit ? 2 : 1) && !fullSet(t)).map(t => groupOf(t).find(x => !isMine(p, x) && S.own[x]) ?? -1)
+    .find(t => S.own[t] && !S.own[t].pawn && p.cash + p.save - landWorth(t) * OFFER_X[bid(t)] > reserve(p, 2500) && !(S.round - S.refused[t] < 5));
   if (want != null) { const cost = landWorth(want) * OFFER_X[bid(want)]; return p.cash < cost ? act(p.id, 'take', Math.ceil(cost - p.cash)) : act(p.id, 'offer', want + 100 * bid(want)); }
   if (p.cash > keep + 2000) return act(p.id, 'save', p.cash - keep);
-  if (!p.loan && !p.save && p.cash < 1500 && vacant() > 6) return act(p.id, 'borrow', 4000);
+  // 聰明的：趁空地還多，先借錢搶地
+  if (iq(p) === 2 && !p.loan && p.cash < 3000 && vacant() > 10) return act(p.id, 'borrow', 5000);
+  if (!p.loan && !p.save && p.cash < 1500 && vacant() > 6 && mood(p).buf < 2) return act(p.id, 'borrow', 4000);
   return false;
 }
 // 走 n 步的落點有多好：能集滿的地＞空地＞自己能蓋的地＞沒事＞要付過路費
 function stepScore(p, n) {
   const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return !x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000;
 }
+// 同上，再加上經過起點能領的錢
+const goScore = (p, n) => stepScore(p, n) + (p.pos + n >= SIZE ? GO_PAY / 1000 : 0);
+const TWO = [1, 2, 3, 4, 5, 6].flatMap(a => [1, 2, 3, 4, 5, 6].map(b => a + b)); // 兩顆骰子的 36 種結果
 // 電腦挑骰子：比較三種骰子的平均落點，經過起點能領錢也算；差不多就用兩顆（同點可以再擲）
 function aiDie(p) {
-  const at = n => stepScore(p, n) + (p.pos + n >= SIZE ? GO_PAY / 1000 : 0), avg = a => a.reduce((s, n) => s + at(n), 0) / a.length, six = [1, 2, 3, 4, 5, 6];
-  const one = avg(six), two = avg(six.flatMap(a => six.map(b => a + b))) + .3, twelve = avg([...six, ...six.map(n => n + 6)]);
+  const avg = a => a.reduce((s, n) => s + goScore(p, n), 0) / a.length, six = [1, 2, 3, 4, 5, 6];
+  if (iq(p) === 0) return [1, 2, 12][Math.floor(rand() * 3)];
+  const one = avg(six), two = avg(TWO) + (iq(p) === 2 ? 1 : .3), twelve = avg([...six, ...six.map(n => n + 6)]) + (mood(p).far ? .5 : 0);
   return two >= one && two >= twelve ? 2 : one >= twelve ? 1 : 12;
 }
+// 用道具卡：簡單的亂指定；聰明的會算；搗蛋的見房子就拆、拿到就害人
 function aiTool(p) {
   if (S.used || !p.tools.length) return false;
   const foes = alive().filter(o => o !== p), has = i => p.tools.includes(i), use = (i, x = 0) => act(p.id, 'use', i + 10 * x), lead = foes.slice().sort((a, b) => worth(b.id) - worth(a.id))[0];
   const here = S.own[p.pos];
-  if (has(2) && here && here.by !== p.id && !here.pawn && !hasGod(p, 'bad') && p.cash > landWorth(p.pos) + 1500) return use(2);
+  if (has(2) && here && here.by !== p.id && !here.pawn && !hasGod(p, 'bad') && p.cash > landWorth(p.pos) + reserve(p, 1500)) return use(2);
+  if (iq(p) === 0) { // 不看時機，隨便挑一張、隨便指定
+    const any = a => a[Math.floor(rand() * a.length)], i = any(p.tools), t = i === 1 ? any(Object.keys(S.own).map(Number).filter(t => S.own[t].by !== p.id && S.own[t].lv)) : i === 4 ? any(foes).id : i === 5 ? 2 + Math.floor(rand() * 11) : Math.floor(rand() * SIZE);
+    return i !== 2 && t != null && act(p.id, 'use', i + 10 * t);
+  }
+  // 聰明的：先把現金存起來，再用均富卡分別人的
+  if (has(3) && iq(p) === 2 && p.cash && foes.reduce((s, o) => s + o.cash, 0) > 1000 * foes.length) return act(p.id, 'save', p.cash);
   if (has(3) && p.cash < 0.6 * alive().reduce((s, o) => s + o.cash, 0) / alive().length) return use(3);
-  if (has(1)) { const t = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== p.id && S.own[t].lv >= 3).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(1, t); }
-  if (has(4) && !lead.jail && vacant() > 3) return use(4, lead.id);
-  if (has(0)) { const t = ownedBy(p.id).filter(t => rentOf(t) >= 800 && !S.blocks[t] && !S.ps.some(q => !q.out && q.pos === t) && foes.some(o => (t - o.pos + SIZE) % SIZE <= 12)).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(0, t); }
+  if (has(1)) { const t = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== p.id && S.own[t].lv >= (mood(p).mean ? 1 : 3)).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(1, t); }
+  if (has(4) && !lead.jail && (vacant() > 3 || mood(p).mean)) return use(4, lead.id);
+  if (has(0)) { const t = ownedBy(p.id).filter(t => rentOf(t) >= (mood(p).mean ? 100 : 800) && !S.blocks[t] && !S.ps.some(q => !q.out && q.pos === t) && foes.some(o => (t - o.pos + SIZE) % SIZE <= 12)).sort((a, b) => rentOf(b) - rentOf(a))[0]; if (t != null) return use(0, t); }
   if (has(5) && !p.jail) {
-    const score = n => stepScore(p, n);
-    const n = Array.from({ length: 11 }, (_, i) => i + 2).sort((a, b) => score(b) - score(a))[0]; if (score(n) > 2) return use(5, n);
+    const score = n => (iq(p) === 2 ? goScore : stepScore)(p, n), base = iq(p) === 2 ? TWO.reduce((s, n) => s + score(n), 0) / 36 : 0; // 聰明的跟自己擲比，前面很危險時也拿來躲
+    const n = Array.from({ length: 11 }, (_, i) => i + 2).sort((a, b) => score(b) - score(a))[0]; if (score(n) - base > 2) return use(5, n);
   }
   return false;
 }
@@ -449,10 +488,10 @@ function aiMove() {
   if (S.step === 'offer') {
     const { t, from, price } = S.offer, x2 = price / landWorth(t), poor = p.cash + p.save < 1500;
     // 賣了會讓對方集滿的，要出到兩倍才考慮；自己快集滿的不賣
-    return act(p.id, TILES[t].g && holds(p.id, t) > 1 && !poor ? 'no' : x2 >= (TILES[t].g && holds(from, t) === groupOf(t).length - 1 ? 2 : 1.5) || (poor && x2 >= 1.5) ? 'yes' : 'no');
+    return act(p.id, TILES[t].g && holds(p.id, t) > 1 && !poor ? 'no' : iq(p) === 2 && !poor && TILES[t].g && holds(from, t) === groupOf(t).length - 1 ? 'no' : x2 >= (TILES[t].g && holds(from, t) === groupOf(t).length - 1 ? 2 : mood(p).deal ? 1 : 1.5) || (poor && x2 >= 1.5) ? 'yes' : 'no');
   }
   if (S.step === 'roll') {
-    if (aiTool(p) || aiManage(p)) return true;
+    if (!slip(p, .7) && (aiTool(p) || aiManage(p))) return true;
     if (p.jail && p.free) return act(p.id, 'free');
     // 還有很多空地時趕快出來買地；後期外面都是別人的飯店，待著比較安全
     if (p.jail && p.cash > 3000 && vacant() > 6) return act(p.id, 'bail');
@@ -460,9 +499,9 @@ function aiMove() {
   }
   if (S.step === 'buy') {
     const mates = TILES.filter((y, i) => y.g && y.g === x.g && i !== p.pos), key = mates.some(y => S.own[TILES.indexOf(y)]);
-    return act(p.id, p.cash - x.price >= (key ? 400 : 1200) ? 'buy' : 'pass');
+    return act(p.id, !slip(p, .35) && p.cash - x.price >= reserve(p, key ? 400 : 1200) ? 'buy' : 'pass');
   }
-  if (S.step === 'build') return act(p.id, p.cash - x.cost >= 1500 ? 'build' : 'pass');
+  if (S.step === 'build') return act(p.id, !slip(p, .35) && p.cash - x.cost >= reserve(p, 1500) ? 'build' : 'pass');
   if (S.step === 'debt') { raiseOnce(p, S.debt.amt - p.cash); if (p.cash >= S.debt.amt) payDebt(); return true; }
   return act(p.id, 'ok');
 }
@@ -476,4 +515,4 @@ function tick(force) {
   if (AUTO[S.step]) AUTO[S.step]();
   else if (force || byBot()) aiMove();
 }
-if (typeof module !== 'undefined') module.exports = { SIDE, SIZE, MAPS, useMap, cardText, get TILES() { return TILES; }, CARDS, act, tick, newGame, rentOf, worth, inflation, canRaise, landWorth, needsTick, get S() { return S; }, set S(v) { S = v; }, set rand(f) { rand = f; } };
+if (typeof module !== 'undefined') module.exports = { MOODS, SIDE, SIZE, MAPS, useMap, cardText, get TILES() { return TILES; }, CARDS, act, tick, newGame, rentOf, worth, inflation, canRaise, landWorth, needsTick, get S() { return S; }, set S(v) { S = v; }, set rand(f) { rand = f; } };

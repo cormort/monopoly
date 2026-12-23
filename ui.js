@@ -280,8 +280,9 @@ const pick = (id, opts, key) => {
 };
 pick('count', [2, 3, 4, 5, 6].map(n => [n, `${n} 人`]), 'count');
 pick('map', Object.entries(MAPS).map(([k, m]) => [k, m.name]), 'map');
+pick('iq', [[0, '簡單'], [1, '普通'], [2, '聰明']], 'iq');
 pick('limit', [[10, '10 輪'], [20, '20 輪'], [0, '剩一人']], 'limit');
-L.count = +load('count', 4) || 4; L.limit = +load('limit', 20); L.map = useMap(load('map', 'tw')) ? MAP : 'tw';
+L.count = +load('count', 4) || 4; L.limit = +load('limit', 20); L.iq = +load('iq', 1); L.map = useMap(load('map', 'tw')) ? MAP : 'tw';
 $('name').value = load('name', ''); $('name').oninput = () => { save('name', cleanName($('name').value)); if (NET.role === 'host') changed(); };
 let myPiece = load('piece', '') === '' ? null : +load('piece', '');
 $('piece').innerHTML = PIECES.map((t, v) => `<button type="button" data-v="${v}">${t}</button>`).join('');
@@ -299,17 +300,20 @@ function start() {
   gone.forEach((p, i) => { if (p) names[i] = p.name; });
   if (TEST) names.fill(''); else if (NET.role !== 'host') names[0] = cleanName($('name').value) || '玩家';
   while (names.length < L.count) names.push('');
-  newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv() && !TEST) || uid[i] != null })), L.limit, L.map);
+  // 每個電腦隨機分到一種個性，四種都用過才重複
+  const moods = MOODS.map((_, i) => i).slice(1).sort(() => Math.random() - .5);
+  newGame(names.map((n, i) => ({ iq: n ? 1 : L.iq, mood: n ? 0 : moods[b % moods.length], name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv() && !TEST) || uid[i] != null })), L.limit, L.map);
   // 電腦從剩下的棋子隨機挑，每局不一樣
   const pieces = lobbyPieces(gone), bot = i => !S.ps[i].human && !gone[i], left = PIECES.map((_, v) => v).filter(v => !pieces.some((x, i) => x === v && !bot(i))).sort(() => Math.random() - .5);
   S.ps.forEach((p, i) => { p.piece = bot(i) ? left.pop() : pieces[i]; });
   const usedPins = new Set(gone.map(p => p?.pin)), makePin = () => { let v; do { v = String(1000 + Math.floor(Math.random() * 9000)); } while (usedPins.has(v)); usedPins.add(v); return v; };
   S.ps.forEach((p, i) => { if (uid[i]) { p.uid = uid[i]; p.pin = makePin(); } else if (gone[i]) { p.uid = gone[i].uid; p.pin = gone[i].pin; } });
+  const cpu = S.ps.filter(p => p.mood); if (cpu.length) say(`電腦的個性：${cpu.map(p => `${p.name.replace('（電腦）', '')}${MOODS[p.mood].name}`).join('、')}。`);
   beep([523, 0], [659, .1], [784, .2, .2]); changed();
 }
 function renderLobby() {
   const host = NET.role === 'host', client = NET.role === 'client', most = Math.max(1, ...NET.conns.values()) + 1;
-  for (const [id, k] of [['count', 'count'], ['limit', 'limit'], ['map', 'map']]) [...$(id).children].forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === String(L[k])); b.disabled = client || (id === 'count' && +b.dataset.v < most); });
+  for (const [id, k] of [['count', 'count'], ['limit', 'limit'], ['map', 'map'], ['iq', 'iq']]) [...$(id).children].forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === String(L[k])); b.disabled = client || (id === 'count' && +b.dataset.v < most); });
   const pieces = client ? L.pieces : lobbyPieces(), pn = client ? L.names : host ? lobbyNames() : []; $('piece').parentElement.hidden = tv() || TEST || !pieces; // 舊版房主沒有 pieces
   if (pieces) [...$('piece').children].forEach((b, v) => { b.setAttribute('aria-pressed', pieces[ME] === v); b.disabled = takenBy(ME, v, pieces, pn); });
   $('room').hidden = !NET.role; $('qr').hidden = client; $('code').textContent = NET.code;
@@ -346,7 +350,7 @@ function status() {
   const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '', back = bot ? b('manual', '換我自己玩') : '';
   if (S.step === 'offer') { const o = S.offer, q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, back]; }
   if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : back];
-  if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
+  if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${!p.human && p.mood && MOODS[p.mood] ? n.replace('（電腦）', `（電腦・${MOODS[p.mood].name}）`) : n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
   if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲 1 顆', 1, 0, 1) + b('roll', '擲 2 顆', 1, 0, 2) + b('roll', '12 面骰', 1, 0, 12)];
   if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
@@ -498,7 +502,7 @@ function renderGame() {
   // 現金有變就出聲；差額和原因由規則那邊記在 p.last，顯示到下一次變動為止
   if (lastCash.id !== S.id) lastCash = Object.assign(S.ps.map(p => p.cash), { id: S.id });
   S.ps.forEach((p, i) => { const l = lastCash[i]; if (p.cash !== l) { lastCash[i] = p.cash; if (i === ME) beep(p.cash > l ? [988, 0] : [247, 0], p.cash > l ? [1319, .08, .14] : [196, .1, .16]); } });
-  const ps = S.ps.map((p, i) => { const d = p.last ? +p.last.d : 0; return `<div class="pl ${i === S.turn && S.phase === 'play' ? 'turn' : ''} ${p.out ? 'out' : ''}" style="--o:${PLAYER[i]}"><div><div class="n">${esc(p.name.replace('（電腦）', ''))}${i === ME ? '（你）' : ''}</div><small>${p.human ? p.auto ? '電腦代玩・' : '' : '電腦・'}${p.out ? '破產' : `${ownedBy(i).length} 塊地・淨資產 ${money(worth(i))}`}${p.save ? `・存款 ${money(p.save)}` : ''}${p.loan ? `・貸款 ${money(p.loan)}` : ''}${p.free ? `・交保卡 ${+p.free}` : ''}${p.pass ? `・免過路費 ${+p.pass}` : ''}${p.tools.length ? `・道具 ${p.tools.length}` : ''}${NET.role === 'client' && i === ME && NET.pin ? `・重連碼 ${esc(NET.pin)}` : ''}</small>${NET.role === 'host' && p.pin && !p.human && !p.out ? `<small class="flag">斷線・重連碼 ${esc(p.pin)}</small>` : ''}${p.god ? `<small class="flag">${GODS[p.god.k].name}跟著，剩 ${+p.god.left} 回合</small>` : ''}${p.jail ? '<small class="flag">在看守所</small>' : ''}</div><div class="c">${p.out ? '破產' : money(p.cash)}</div>${d && !p.out ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('en-US')} ${esc(p.last.why.join('、'))}</span>` : ''}</div>`; }).join('');
+  const ps = S.ps.map((p, i) => { const d = p.last ? +p.last.d : 0; return `<div class="pl ${i === S.turn && S.phase === 'play' ? 'turn' : ''} ${p.out ? 'out' : ''}" style="--o:${PLAYER[i]}"><div><div class="n">${esc(p.name.replace('（電腦）', ''))}${i === ME ? '（你）' : ''}</div><small>${p.human ? p.auto ? '電腦代玩・' : '' : `電腦・${p.mood && MOODS[p.mood] ? `${MOODS[p.mood].name}・` : ''}`}${p.out ? '破產' : `${ownedBy(i).length} 塊地・淨資產 ${money(worth(i))}`}${p.save ? `・存款 ${money(p.save)}` : ''}${p.loan ? `・貸款 ${money(p.loan)}` : ''}${p.free ? `・交保卡 ${+p.free}` : ''}${p.pass ? `・免過路費 ${+p.pass}` : ''}${p.tools.length ? `・道具 ${p.tools.length}` : ''}${NET.role === 'client' && i === ME && NET.pin ? `・重連碼 ${esc(NET.pin)}` : ''}</small>${NET.role === 'host' && p.pin && !p.human && !p.out ? `<small class="flag">斷線・重連碼 ${esc(p.pin)}</small>` : ''}${p.god ? `<small class="flag">${GODS[p.god.k].name}跟著，剩 ${+p.god.left} 回合</small>` : ''}${p.jail ? '<small class="flag">在看守所</small>' : ''}</div><div class="c">${p.out ? '破產' : money(p.cash)}</div>${d && !p.out ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('en-US')} ${esc(p.last.why.join('、'))}</span>` : ''}</div>`; }).join('');
   if (ps !== lastPs) $('ps').innerHTML = lastPs = ps;
   const logKey = `${S.id}/${S.log.length}/${S.log.length && S.log[S.log.length - 1].text}`;
   if (logKey !== lastLog) { lastLog = logKey; $('log').innerHTML = logHtml(S.log); $('log').scrollTop = 1e9; }

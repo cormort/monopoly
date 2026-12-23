@@ -118,11 +118,30 @@ s = start(); Object.assign(s, { limit: 20, round: 20, turn: 2, step: 'next' }); 
 // 每張卡都跑一次
 for (const deck of ['luck', 'fate']) E.CARDS[deck].forEach((c, i) => { s = start(); E.rand = () => 0.4; s.own[1] = { by: 0, lv: 2 }; s.ps[0].pos = deck === 'luck' ? 10 : 2; s.step = 'card'; s.card = { deck, i }; const tot = s.ps.reduce((a, p) => a + p.cash, 0);
   E.act(0, 'ok'); if (c.allTax) assert.equal(tot, 45000), assert.equal(s.ps.reduce((a, p) => a + p.cash, 0), 40500); else if (c.each || c.gap) assert.equal(s.ps.reduce((a, p) => a + p.cash, 0), tot, c.t); else if (c.cash) assert.equal(s.ps[0].cash, 15000 + c.cash); assert(['next', 'moving'].includes(s.step), c.t); });
+// 新事件的效果
+{ const card = (k, v, set) => { for (const deck of ['luck', 'fate']) { const i = E.CARDS[deck].findIndex(c => c[k] === v); if (i < 0) continue; s = start(); E.rand = () => 0; s.ps[0].pos = 7; set?.(); s.step = 'card'; s.card = { deck, i }; E.act(0, 'ok'); return s.ps; } assert.fail(k); };
+  const lands = () => { s.own[1] = { by: 0, lv: 0 }; s.own[3] = { by: 0, lv: 0 }; s.own[4] = { by: 1, lv: 0 }; };
+  assert.equal(card('perLand', 200, lands)[0].cash, 15400); assert.equal(card('perLand', -150, lands)[0].cash, 14700); assert.equal(card('perLand', -150)[0].cash, 15000);
+  card('perLand', -150, () => { lands(); s.ps[0].cash = 100; }); assert.equal(s.step, 'debt', '錢不夠要籌錢');
+  assert.deepEqual(card('allCash', 1000, () => { s.ps[2].out = true; }).map(p => p.cash), [16000, 16000, 15000]);
+  assert.equal(card('loanPct', 20, () => { s.ps[0].loan = 5000; })[0].loan, 4000);
+  for (const [k, d] of [['rich', 1000], ['poor', -600], ['luck', 0], ['bad', 0]]) { const p = card('god', k, () => { s.god = { k: 'rich', t: 20 }; })[0]; assert.deepEqual([p.god.k, p.cash, s.god.t], [k, 15000 + d, 20]); }
+  assert.deepEqual(card('swap', 1, () => { s.ps[1].jail = 1; s.ps[1].pos = 30; s.ps[2].pos = 12; }).map(p => p.pos), [12, 30, 7]); assert.equal(s.step, 'next');
+  card('swap', 1, () => { s.ps[1].jail = s.ps[2].jail = 1; }); assert.equal(s.ps[0].pos, 7);
+  assert.deepEqual(card('steal', 1, () => { s.ps[1].tools = [4]; }).map(p => p.tools), [[4], [], []]); assert.deepEqual(card('steal', 1, () => { s.ps[0].tools = [0, 0, 0, 0, 0]; s.ps[1].tools = [4]; })[1].tools, [4]);
+  card('again', 1); E.tick(); assert.deepEqual([s.turn, s.step], [0, 'roll']);
+  assert.deepEqual(card('amnesty', 1, () => { s.ps[2].jail = 2; }).map(p => p.jail), [0, 0, 0]); assert.equal(card('back', -3)[0].pos, 10); }
 // 全電腦整局：現金不會變負、會分出勝負
 E.rand = Math.random;
 for (const map of Object.keys(E.MAPS)) for (const n of map === 'tw' ? [2, 3, 4, 6] : [4]) { E.useMap(map); const R = [];
   let open = 0; const N = 150; let offers = 0, loans = 0; for (let g = 0; g < N; g++) { s = start(n, false); let k = 0; while (s.phase === 'play' && k++ < 60000) { E.tick(); s.ps.forEach(p => assert(p.cash >= 0 && p.save >= 0 && p.loan >= 0 && Number.isInteger(p.cash + p.save + p.loan), JSON.stringify(p))); } if (s.phase === 'play') open++; if (s.log.some(l => /成交/.test(l.text))) offers++; if (s.log.some(l => /借了/.test(l.text))) loans++; R.push(s.round); }
   assert.equal(open, 0); R.sort((a, b) => a - b); console.log(`${E.MAPS[map].name} ${n} 人：輪數中位 ${R[N / 2]}，九成在 ${R[N * .9]} 輪內，沒分出勝負 ${open}/${N}；最後 120 則紀錄裡有成交的 ${offers} 局、有貸款的 ${loans} 局`); }
+// 電腦用道具卡：聰明的用遙控骰子躲開前面的飯店，普通的只拿來搶好地；簡單的亂用，但不會卡住
+{ const run = q => { s = start(2, false); s.ps[0].iq = q; E.rand = () => 0.5; s.round = 9; s.ps[0].cash = 5000; s.ps[0].tools = [5]; E.TILES.forEach((x, i) => { if (x.price) s.own[i] = { by: 1, lv: x.cost ? 4 : 0 }; }); E.tick(); return s.ps[0].tools.length; }; assert.equal(run(2), 0); assert.equal(run(1), 1); E.rand = Math.random; }
+// 每種智商配每種個性都玩得完（不會卡在借了又還、存了又領），聰明的贏普通的、普通的贏簡單的
+{ const play = (seats, limit) => { E.newGame(seats.map(([iq, mood]) => ({ name: 'x', human: false, iq, mood })), limit); s = E.S; for (let k = 0; s.phase === 'play' && k < 60000; k++) E.tick(); assert.equal(s.phase, 'end', JSON.stringify(seats)); return s.rank[0]; };
+  for (const q of [0, 1, 2]) E.MOODS.forEach((_, m) => { for (let g = 0; g < 12; g++) play([[q, m], [2, g % 5], [g % 3, 0], [q, m]], g % 2 ? 0 : 20); });
+  for (const hi of [1, 2]) { let win = 0; for (let g = 0; g < 100; g++) win += play([[hi, 0], [hi - 1, 0], [hi, 0], [hi - 1, 0]], 0) % 2 === 0; assert(win > 60, `智商 ${hi} 只贏 ${win}%`); } }
 // 電腦代玩：不用輪到自己就能開關；開著時電腦幫真人走，關掉就停下來等；電腦、出局的人和亂填的座位不能開
 s = start(3); assert(E.act(1, 'auto', 1)); assert(!E.act(1, 'auto', 1), '已經開了'); assert(!E.needsTick()); assert(E.act(0, 'auto', 1)); assert(E.needsTick()); { const n = s.rollN; for (let k = 0; k < 5; k++) E.tick(); assert(s.rollN > n, '電腦要幫他擲骰'); }
 s = start(3); E.act(0, 'auto', 1); E.act(0, 'auto', 0); { const n = s.rollN; assert(!E.needsTick()); E.tick(); assert.equal(s.rollN, n); }
