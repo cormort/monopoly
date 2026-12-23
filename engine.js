@@ -442,7 +442,8 @@ function aiManage(p) {
     .find(t => S.own[t] && !S.own[t].pawn && p.cash + p.save - landWorth(t) * OFFER_X[bid(t)] > reserve(p, 2500) && !(S.round - S.refused[t] < 5));
   if (want != null) { const cost = landWorth(want) * OFFER_X[bid(want)]; return p.cash < cost ? act(p.id, 'take', Math.ceil(cost - p.cash)) : act(p.id, 'offer', want + 100 * bid(want)); }
   if (p.cash > keep + 2000) return act(p.id, 'save', p.cash - keep);
-  // 聰明的：趁空地還多，先借錢搶地
+  // 聰明的：趁空地還多，先領存款、再借錢搶地
+  if (iq(p) === 2 && p.save && p.cash < 3000 && vacant() > 10) return act(p.id, 'take', Math.min(p.save, 5000));
   if (iq(p) === 2 && !p.loan && p.cash < 3000 && vacant() > 10) return act(p.id, 'borrow', 5000);
   if (!p.loan && !p.save && p.cash < 1500 && vacant() > 6 && mood(p).buf < 2) return act(p.id, 'borrow', 4000);
   return false;

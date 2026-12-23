@@ -138,6 +138,8 @@ for (const map of Object.keys(E.MAPS)) for (const n of map === 'tw' ? [2, 3, 4, 
   assert.equal(open, 0); R.sort((a, b) => a - b); console.log(`${E.MAPS[map].name} ${n} 人：輪數中位 ${R[N / 2]}，九成在 ${R[N * .9]} 輪內，沒分出勝負 ${open}/${N}；最後 120 則紀錄裡有成交的 ${offers} 局、有貸款的 ${loans} 局`); }
 // 電腦用道具卡：聰明的用遙控骰子躲開前面的飯店，普通的只拿來搶好地；簡單的亂用，但不會卡住
 { const run = q => { s = start(2, false); s.ps[0].iq = q; E.rand = () => 0.5; s.round = 9; s.ps[0].cash = 5000; s.ps[0].tools = [5]; E.TILES.forEach((x, i) => { if (x.price) s.own[i] = { by: 1, lv: x.cost ? 4 : 0 }; }); E.tick(); return s.ps[0].tools.length; }; assert.equal(run(2), 0); assert.equal(run(1), 1); E.rand = Math.random; }
+// 聰明的缺現金時先領存款，沒有存款才借錢
+for (const [save, want] of [[9000, [7000, 4000, 0]], [0, [7000, 0, 5000]]]) { s = start(2, false); Object.assign(s.ps[0], { iq: 2, cash: 2000, save }); E.tick(); assert.deepEqual([s.ps[0].cash, s.ps[0].save, s.ps[0].loan], want); }
 // 每種智商配每種個性都玩得完（不會卡在借了又還、存了又領），聰明的贏普通的、普通的贏簡單的
 { const play = (seats, limit) => { E.newGame(seats.map(([iq, mood]) => ({ name: 'x', human: false, iq, mood })), limit); s = E.S; for (let k = 0; s.phase === 'play' && k < 60000; k++) E.tick(); assert.equal(s.phase, 'end', JSON.stringify(seats)); return s.rank[0]; };
   for (const q of [0, 1, 2]) E.MOODS.forEach((_, m) => { for (let g = 0; g < 12; g++) play([[q, m], [2, g % 5], [g % 3, 0], [q, m]], g % 2 ? 0 : 20); });
