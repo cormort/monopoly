@@ -1,5 +1,5 @@
-# blender -b --factory-startup -P build_models.py  → models/board.glb
-# 環島大富翁的所有模型：6 個棋子、房屋飯店、車站等地標、中央風景、骰子。正面朝 -Y（匯出後是 +Z）
+# blender -b --factory-startup -P build_models.py  → models/board.glb、models/tokens.glb
+# 環島大富翁的所有模型：12 個棋子、房屋飯店、車站等地標、中央風景、骰子。正面朝 -Y（匯出後是 +Z）
 import bpy, os, math, random
 bpy.ops.wm.read_factory_settings(use_empty=True)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "board.glb")
@@ -981,3 +981,73 @@ done("die")
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True, export_animations=False)
 tri = sum(len(p.vertices) - 2 for o in bpy.data.objects for p in o.data.polygons)
 print("WROTE", os.path.getsize(OUT) // 1024, "KB", len(bpy.data.objects), "objects", tri, "tris", sorted(o.name for o in bpy.data.objects))
+
+# ── 大廳可選的其他棋子 → models/tokens.glb（另外存，加棋子時不用重新下載整個 board.glb） ──
+bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete()
+K = "101014"
+
+
+def eyes(y, z, dx=.09, r=.04):  # 白眼球＋黑眼珠
+    for s in (-1, 1):
+        ball("ffffff", (s * dx, y, z), r); ball(K, (s * dx, y - r * .8, z), r * .58)
+
+
+base()  # 招財貓
+ball("fffaf0", (0, 0, .34), (.25, .22, .26)); ball("fffaf0", (0, -.02, .72), (.25, .21, .2))
+for s in (-1, 1):
+    cyl("fffaf0", (s * .16, 0, .92), .085, .17, 0, 12, rot=(0, s * .25, 0)); cyl("f08a8a", (s * .16, -.04, .91), .05, .12, 0, 12, rot=(0, s * .25, 0))
+    ball(K, (s * .09, -.21, .75), (.03, .02, .042), 12); ball("fffaf0", (s * .13, -.17, .14), (.09, .11, .07))
+    for d in (-.03, .02): box("5a4a42", (s * .19, -.17, .67 + d), (.12, .012, .012), .003, (0, s * d * 8, s * .5))
+ball("f08a8a", (0, -.232, .69), (.03, .02, .022), 10); torus("e8382f", (0, -.01, .54), .185, .032); ball(mat("ffcb3d", .3), (0, -.21, .5), .05, 14)
+ball("fffaf0", (.27, -.04, .62), (.075, .08, .2)); ball("fffaf0", (.27, -.07, .84), .09)  # 招手
+cyl(mat("f2b524", .3), (-.09, -.25, .31), .1, .04, .1, 20, rot=(PI / 2, 0, 0)); box("b07a10", (-.09, -.275, .31), (.03, .012, .09), .003)
+done("t6")
+
+base()  # 熊貓
+F, W = mat("26262c", .8), mat("ffffff", .7)
+ball(W, (0, 0, .36), (.27, .23, .27)); ball(F, (0, .01, .51), (.24, .2, .11)); ball(W, (0, -.02, .75), (.26, .22, .215))
+for s in (-1, 1):
+    ball(F, (s * .19, 0, .94), .08); ball(F, (s * .1, -.195, .77), (.066, .04, .08), rot=(0, s * -.5, 0)); ball(W, (s * .092, -.232, .78), .026, 12); ball(K, (s * .092, -.252, .78), .015, 10)
+    ball(F, (s * .25, -.1, .42), (.08, .1, .16), rot=(0, s * .4, 0)); ball(F, (s * .15, -.17, .15), (.1, .13, .09))
+ball(K, (0, -.236, .69), (.036, .025, .026), 12)
+rod("5fae4a", (.2, -.24, .3), (.34, -.24, .74), .022, 8)  # 竹子
+for z, r in ((.62, .5), (.72, -.4)): ball("7cc65f", (.36, -.24, z), (.075, .012, .03), 10, rot=(0, r, 0))
+done("t7")
+
+base()  # 柴犬
+C, W = mat("d98b3f", .8), mat("fff3df", .8)
+ball(C, (0, .04, .34), (.22, .24, .25)); ball(W, (0, -.12, .34), (.15, .1, .19)); ball(C, (0, -.02, .7), (.24, .21, .2)); ball(W, (0, -.14, .635), (.17, .12, .115))
+for s in (-1, 1):
+    cyl(C, (s * .15, 0, .91), .085, .18, 0, 10, rot=(0, s * .15, 0)); cyl(W, (s * .15, -.035, .9), .048, .12, 0, 10, rot=(0, s * .15, 0))
+    ball(K, (s * .095, -.21, .73), (.03, .02, .034), 12); ball(W, (s * .085, -.2, .81), (.032, .02, .02), 10); ball(W, (s * .11, -.16, .14), (.075, .1, .065))
+ball(K, (0, -.262, .67), (.036, .025, .026), 12); ball("e8606a", (0, -.25, .585), (.032, .02, .045), 10)
+torus("e8382f", (0, 0, .53), .18, .028); torus(C, (0, .29, .5), .085, .055, (0, PI / 2, 0))  # 捲尾巴
+done("t8")
+
+base()  # 小籠包（坐在蒸籠裡）
+cyl("c98f4e", (0, 0, .2), .31, .2, .31, 28, bevel=.015); torus("9a6630", (0, 0, .3), .3, .025); torus("9a6630", (0, 0, .12), .31, .02); cyl("f3e3bd", (0, 0, .3), .28, .02, .28, 28)
+ball(mat("fff4e2", .5), (0, 0, .5), (.27, .27, .23), 28)
+for k in range(14):  # 皺摺收到頂端
+    a = k / 14 * 2 * PI; rod("f1dfc2", (math.cos(a) * .2, math.sin(a) * .2, .64), (math.cos(a + .5) * .04, math.sin(a + .5) * .04, .78), .024, 6)
+ball("fff4e2", (0, 0, .78), (.06, .06, .045), 14); eyes(-.25, .53); ball("8a3d10", (0, -.268, .46), (.035, .016, .018), 10)
+for s in (-1, 1): ball("f4a3a0", (s * .165, -.215, .46), (.035, .02, .022), 10)
+done("t9")
+
+base()  # 企鵝
+F, W = mat("28374f", .7), mat("ffffff", .7)
+ball(F, (0, .01, .47), (.25, .23, .38), 24); ball(W, (0, -.07, .4), (.19, .18, .29)); ball(F, (0, -.01, .8), (.2, .19, .18))
+for s in (-1, 1):
+    ball(W, (s * .07, -.115, .8), (.08, .08, .1)); ball(K, (s * .075, -.195, .81), .024, 12); ball(F, (s * .26, .01, .47), (.045, .1, .21), rot=(0, s * -.35, 0)); ball("f59a23", (s * .11, -.16, .12), (.09, .13, .04), 14)
+cyl("f59a23", (0, -.23, .745), .05, .13, 0, 12, rot=(PI / 2, 0, 0)); torus("e8382f", (0, -.01, .645), .185, .04); box("e8382f", (.12, -.215, .53), (.08, .04, .2), .015, (0, -.15, 0))
+done("t10")
+
+base()  # 火箭
+W, R = mat("f4f7f9", .35), mat("e8382f", .4)
+cyl(W, (0, 0, .5), .2, .42, .21, 24); cyl(W, (0, 0, .265), .13, .07, .2, 24); ball(R, (0, 0, .71), (.21, .21, .3), 24); cyl("5a6570", (0, 0, .21), .13, .07, .1, 20); cyl(R, (0, 0, .4), .207, .05, .207, 24)
+for k in range(4):
+    a = k * PI / 2 + PI / 4; box(R, (math.cos(a) * .24, math.sin(a) * .24, .29), (.16, .04, .22), .015, (0, .35, a))
+torus("9aa7b1", (0, -.205, .56), .085, .022, (PI / 2, 0, 0)); cyl(mat("6cc7ee", .15), (0, -.2, .56), .08, .03, .08, 20, rot=(PI / 2, 0, 0))
+ball(mat("ffb02e", .5, 2), (0, 0, .15), (.09, .09, .07), 12)
+done("t11")
+
+bpy.ops.export_scene.gltf(filepath=OUT.replace("board", "tokens"), export_format="GLB", export_apply=True, export_animations=False)

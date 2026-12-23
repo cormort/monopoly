@@ -2,6 +2,7 @@
 const View = { sync() {}, fx() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, ready() {}, fail() {} };
 const TEST = new URLSearchParams(location.search).has('test'); // 電腦測試版：全部由電腦玩、可加速，棋盤用 flat.js
 const PLAYER = ['#3d4150', '#b8702f', '#1f62d6', '#e3a012', '#12907f', '#7f45d6'];
+const PIECES = ['🐻 黑熊', '🧋 珍奶', '🐦 藍鵲', '🍍 鳳梨', '🛵 機車', '🏮 天燈', '🐱 招財貓', '🐼 熊貓', '🐕 柴犬', '🥟 小籠包', '🐧 企鵝', '🚀 火箭']; // 第 n 個對應模型 t{n}
 {
 // ── 共用 ──
 const $ = id => document.getElementById(id);
@@ -121,7 +122,7 @@ async function makeQr() {
   try { const q = (await lib('qrcode-generator@1.4.4/qrcode.js', () => window.qrcode))(0, 'M'); q.addData(link()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 2 }); } catch (e) {} // 載不到就只用代碼
 }
 function onConnect(conn) {
-  const meta = conn.metadata || {}; conn.uid = String(meta.id || ''); conn.who = cleanName(meta.name); conn.pin = String(meta.pin || '').replace(/\D/g, '').slice(0, 4);
+  const meta = conn.metadata || {}; conn.uid = String(meta.id || ''); conn.who = cleanName(meta.name); conn.pin = String(meta.pin || '').replace(/\D/g, '').slice(0, 4); conn.piece = meta.piece;
   conn.on('open', () => {
     conn.lastSeen = Date.now();
     let seat, needPin = false, wait = false;
@@ -161,6 +162,7 @@ function onConnect(conn) {
     const seat = NET.conns.get(conn);
     if (!m || seat == null) return;
     if (m.k === 'bye') return onLeave(conn);
+    if (m.k === 'piece') { if (S.phase === 'lobby' && !takenBy(seat, m.v)) { conn.piece = m.v; changed(); } return; }
     if (m.k === 'act' && typeof m.a === 'string' && act(seat, m.a, Number.isSafeInteger(m.t) ? m.t : null)) {
       if (idleAuto && idleAuto.seat === seat) idleAuto = null;
       changed();
@@ -180,9 +182,18 @@ function lobbyNames() {
   NET.conns.forEach((s, c) => { n[s] = c.who || `玩家 ${s + 1}`; });
   return n;
 }
+// 每個座位用哪個棋子：先選先贏，沒選的用座位原本的；gone＝還沒連回來的人
+function lobbyPieces(gone = []) {
+  const n = Array(L.count).fill(null), set = (i, v) => { if (n[i] == null && PIECES[v] && Number.isInteger(v) && !n.includes(v)) n[i] = v; };
+  if (!tv()) set(0, myPiece);
+  NET.conns.forEach((s, c) => set(s, c.piece)); gone.forEach((p, i) => p && set(i, p.piece));
+  n.forEach((_, i) => { set(i, i); PIECES.forEach((_, v) => set(i, v)); });
+  return n;
+}
+const takenBy = (seat, v, pieces = lobbyPieces(), names = lobbyNames()) => pieces.some((x, i) => x === v && i !== seat && names[i]); // 被其他真人選走了
 function netSync() {
   if (NET.role !== 'host') return;
-  L.names = lobbyNames();
+  L.names = lobbyNames(); L.pieces = lobbyPieces();
   // 裝置代號與重連數字是回到座位的憑據、牌堆順序是還沒公開的事，都不能傳給別人
   const pub = S.ps ? { ...S, deck: null, ps: S.ps.map(({ uid, pin, ...p }) => p) } : S;
   NET.conns.forEach((seat, c) => c.open && c.send({ k: 'state', seat, pin: S.ps && S.ps[seat] ? S.ps[seat].pin || '' : '', S: pub, L }));
@@ -208,7 +219,7 @@ async function netJoin(code, left = 2, pin = '') {
     Object.assign(NET, { peer: null, conn: null, busy: false }); peer.destroy(); netJoin(code, left - 1, pin);
   }, 9000);
   peer.on('open', () => {
-    const conn = NET.conn = peer.connect(PREFIX + code, { reliable: true, metadata: { id: myId, name: cleanName($('name').value), pin } });
+    const conn = NET.conn = peer.connect(PREFIX + code, { reliable: true, metadata: { id: myId, name: cleanName($('name').value), pin, piece: myPiece } });
     let why = '', askPin = false;
     conn.on('open', () => { tries = 0; NET.needPin = ''; Object.assign(NET, { busy: false, role: 'client', lastSeen: Date.now() }); history.replaceState(null, '', `?room=${code}`); render(); });
     conn.on('data', m => {
@@ -272,6 +283,9 @@ pick('map', Object.entries(MAPS).map(([k, m]) => [k, m.name]), 'map');
 pick('limit', [[10, '10 輪'], [20, '20 輪'], [0, '剩一人']], 'limit');
 L.count = +load('count', 4) || 4; L.limit = +load('limit', 20); L.map = useMap(load('map', 'tw')) ? MAP : 'tw';
 $('name').value = load('name', ''); $('name').oninput = () => { save('name', cleanName($('name').value)); if (NET.role === 'host') changed(); };
+let myPiece = load('piece', '') === '' ? null : +load('piece', '');
+$('piece').innerHTML = PIECES.map((t, v) => `<button type="button" data-v="${v}">${t}</button>`).join('');
+$('piece').onclick = e => { const v = e.target.dataset.v; if (v == null) return; myPiece = +v; save('piece', v); if (NET.role !== 'client') changed(); else if (NET.conn?.open) NET.conn.send({ k: 'piece', v: myPiece }); };
 $('host').onclick = () => netHost(false); $('host-tv').onclick = () => netHost(true); $('leave').onclick = () => ask(NET.role === 'host' ? '要關閉房間嗎？' : '要離開房間嗎？', NET.role === 'host' ? '已經加入的人都會斷線，要重新掃碼。' : '要再加入得重新掃碼或輸入代碼。', NET.role === 'host' ? '關閉房間' : '離開', () => netReset(''));
 $('join').onsubmit = e => { e.preventDefault(); const v = $('room-in').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length === 4) netJoin(v, 2, NET.needPin === v ? $('pin-in').value.replace(/\D/g, '').slice(0, 4) : ''); else error('房間代碼是 4 個英數字'); };
 $('pin-form').onsubmit = e => { e.preventDefault(); const code = $('room-in').value.toUpperCase().replace(/[^A-Z0-9]/g, '') || NET.needPin, pin = $('pin-in').value.replace(/\D/g, '').slice(0, 4); if (code.length !== 4) return error('房間代碼是 4 個英數字'); if (pin.length !== 4) return error('重連數字是 4 個數字'); netJoin(code, 2, pin); };
@@ -286,6 +300,9 @@ function start() {
   if (TEST) names.fill(''); else if (NET.role !== 'host') names[0] = cleanName($('name').value) || '玩家';
   while (names.length < L.count) names.push('');
   newGame(names.map((n, i) => ({ name: n || `${bots[b++]}（電腦）`, human: (i === 0 && !tv() && !TEST) || uid[i] != null })), L.limit, L.map);
+  // 電腦從剩下的棋子隨機挑，每局不一樣
+  const pieces = lobbyPieces(gone), bot = i => !S.ps[i].human && !gone[i], left = PIECES.map((_, v) => v).filter(v => !pieces.some((x, i) => x === v && !bot(i))).sort(() => Math.random() - .5);
+  S.ps.forEach((p, i) => { p.piece = bot(i) ? left.pop() : pieces[i]; });
   const usedPins = new Set(gone.map(p => p?.pin)), makePin = () => { let v; do { v = String(1000 + Math.floor(Math.random() * 9000)); } while (usedPins.has(v)); usedPins.add(v); return v; };
   S.ps.forEach((p, i) => { if (uid[i]) { p.uid = uid[i]; p.pin = makePin(); } else if (gone[i]) { p.uid = gone[i].uid; p.pin = gone[i].pin; } });
   beep([523, 0], [659, .1], [784, .2, .2]); changed();
@@ -293,6 +310,8 @@ function start() {
 function renderLobby() {
   const host = NET.role === 'host', client = NET.role === 'client', most = Math.max(1, ...NET.conns.values()) + 1;
   for (const [id, k] of [['count', 'count'], ['limit', 'limit'], ['map', 'map']]) [...$(id).children].forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === String(L[k])); b.disabled = client || (id === 'count' && +b.dataset.v < most); });
+  const pieces = client ? L.pieces : lobbyPieces(), pn = client ? L.names : host ? lobbyNames() : []; $('piece').parentElement.hidden = tv() || TEST || !pieces; // 舊版房主沒有 pieces
+  if (pieces) [...$('piece').children].forEach((b, v) => { b.setAttribute('aria-pressed', pieces[ME] === v); b.disabled = takenBy(ME, v, pieces, pn); });
   $('room').hidden = !NET.role; $('qr').hidden = client; $('code').textContent = NET.code;
   $('qr').dataset.code = NET.code; $('name').parentElement.hidden = tv() || TEST; $('host-tv').disabled = NET.busy;
   $('copy').hidden = client; $('multi').hidden = !!NET.role || TEST; $('name').disabled = client; $('host').disabled = NET.busy;

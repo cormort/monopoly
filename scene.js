@@ -1,4 +1,4 @@
-// 3D 棋盤（three.js）：只看狀態畫圖，不改遊戲。模型來自 build_models.py → models/board.glb
+// 3D 棋盤（three.js）：只看狀態畫圖，不改遊戲。模型來自 build_models.py → models/board.glb、tokens.glb
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -160,7 +160,7 @@ function sync(S, ME) {
   if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
   if (!gameId) resize(); // 上方按鈕出現後重新量畫面
   if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; held = false; }
-  while (tokens.length < S.ps.length) { const i = tokens.length, o = model('t' + i, PLAYER[i]); board.add(o); tokens.push({ o, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
+  while (tokens.length < S.ps.length) { const i = tokens.length, t = 't' + S.ps[i].piece, o = model(M[t] ? t : 't' + i, PLAYER[i]); board.add(o); tokens.push({ o, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
   const rk = `${S.id}/${S.rollN}`;
   if (kind !== (S.die || 2)) { kind = S.die || 2; roll = null; showDice(); }
   if (kind === 12) D12.forEach((f, i) => f.material.color.set(i === S.dice[0] - 1 ? '#ffd23f' : '#a184dc')); // 擲出的數字標亮，才不會看成側面的
@@ -332,6 +332,6 @@ Object.assign(View, {
   busy: () => !!roll || !!fx || tokens.some(t => t.path.length),
 });
 const names = Object.values(MAPS).flatMap(m => m.tiles.map(t => t.name)).join('') + '0123456789,';
-Promise.all([new GLTFLoader().loadAsync('models/board.glb'), Promise.race([document.fonts.load('40px Huninn', names), new Promise(r => setTimeout(r, 4000))]).catch(() => {})])
-  .then(([g]) => { [...g.scene.children].forEach(o => { M[o.name] = o; o.position.set(0, 0, 0); }); ready = true; resize(); View.ready(); frame(); })
+Promise.all([new GLTFLoader().loadAsync('models/board.glb'), new GLTFLoader().loadAsync('models/tokens.glb').catch(() => null), Promise.race([document.fonts.load('40px Huninn', names), new Promise(r => setTimeout(r, 4000))]).catch(() => {})])
+  .then(([g, more]) => { [...g.scene.children, ...(more ? more.scene.children : [])].forEach(o => { M[o.name] = o; o.position.set(0, 0, 0); }); ready = true; resize(); View.ready(); frame(); })
   .catch(e => { console.error(e); View.fail(); });
