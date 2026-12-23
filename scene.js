@@ -156,6 +156,7 @@ let rollKey = '', roll = null, gameId = null, mode = 'all', solo = false, held =
 function sync(S, ME) {
   state = S.phase === 'lobby' ? null : S; me = ME;
   if (!ready) return;
+  wake();
   if (mapId !== MAP) build(MAP);
   if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
   if (!gameId) resize(); // 上方按鈕出現後重新量畫面
@@ -260,7 +261,9 @@ function stepFx(dt) {
 
 const PLAZA = V(0, 0, .85); // 擲骰子的地方
 const tmp = V(0, 0, 0), qa = new THREE.Quaternion(), clock = new THREE.Clock();
-let time = 0;
+let time = 0, drawn = 0, moved = 0; // 上次重畫、上次有動靜的時間
+const wake = () => { moved = performance.now(); };
+ctl.addEventListener('change', wake); // 鏡頭移動、拖曳、縮放
 function slot(i) { // 同一格多人時排開；站在外側，不擋房子
   const t = tokens[i], mates = tokens.filter((o, k) => o.at === t.at && !o.path.length && !state.ps[k].out), k = mates.indexOf(t), n = mates.length, p = spot(t.at), v = inward(t.at), c = corner(t.at);
   const out = c ? [0, .12] : side(t.at) === 0 ? [.06, 0] : [-.5, 0], s = n > 1 ? .5 : .66; let a = 0, b = 0;
@@ -268,9 +271,13 @@ function slot(i) { // 同一格多人時排開；站在外側，不擋房子
   const flip = side(t.at) % 2;
   return [p.x + v.x * out[0] + (flip ? b : a), p.z + v.z * out[0] + out[1] + (flip ? a : b), s];
 }
-function frame() {
+function frame(now = performance.now()) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, clock.getDelta()); time += dt;
+  // 省電：有動靜時最多每秒 60 次，大廳 30 次，等人操作時 20 次（間隔各少幾毫秒，免得剛好差一點就漏畫）
+  const busy = roll || fx || now - moved < 300 || tokens.some(t => t.path.length);
+  if (now - drawn < (!state ? 29 : busy ? 12 : 46)) return;
+  drawn = now;
+  const dt = Math.min(.1, clock.getDelta()); time += dt;
   if (!still) {
     train.forEach(o => { const [x, z, r] = railAt(time * .9 - o.userData.lag); o.position.set(x, .14, z); o.rotation.y = r + Math.PI; });
     clouds.forEach((c, k) => { c.position.x += dt * (.1 + k * .02); if (c.position.x > 12) c.position.x = -12; });
