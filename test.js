@@ -86,6 +86,11 @@ s = start(); s.ps[0].god = { k: 'bad', left: 4 }; s.ps[0].pos = 3; s.ps[0].tools
 s = start(2); Object.assign(s, { turn: 1, first: 0, step: 'next', round: 3 }); s.ps[0].pos = 1; s.ps[1].pos = 2;
 for (let i = 1; i < E.SIZE; i++) if (i % E.SIDE && i !== 1 && i !== 2) s.blocks[i] = true;
 { const seq = [0.5, 0.9]; E.rand = () => seq.shift() ?? 0.9; E.tick(); assert.equal(s.god, null); assert.equal(s.round, 4); } dice();
+// 同一種神明一次只有一位：玩家身上有的不會再出現在路上，四種都有人跟就不出現；路上的神明待滿 4 輪離開
+{ const round = () => { Object.assign(s, { turn: s.ps.length - 1, first: 0, step: 'next' }); E.tick(); };
+  for (let r = 0; r < 1; r += .05) { s = start(); s.round = 3; s.ps[0].god = { k: 'rich', left: 4 }; s.ps[1].god = { k: 'bad', left: 4 }; const seq = [.5, r]; E.rand = () => seq.shift() ?? .5; round(); assert(['luck', 'poor'].includes(s.god.k)); }
+  s = start(5); s.round = 3; ['rich', 'luck', 'poor', 'bad'].forEach((k, i) => { s.ps[i].god = { k, left: 4 }; }); E.rand = () => .5; round(); assert.equal(s.god, null);
+  s = start(); s.round = 3; E.rand = () => .5; round(); for (let i = 0; i < 3; i++) { round(); assert(s.god, `第 ${i + 2} 輪還在`); } round(); assert.equal(s.god, null); } dice();
 // 每塊地都有景點名稱，模型也真的在 board.glb 裡
 { const b = require('fs').readFileSync(__dirname + '/models/board.glb'), names = new Set(JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).nodes.map(n => n.name)); for (const m of Object.values(E.MAPS)) for (const x of m.tiles) if (x.k === 'land') assert(x.sight && names.has(x.mark), `${x.name} 缺景點模型 ${x.mark}`); }
 // 每張地圖都有自己的配樂，也都列在離線快取裡
@@ -125,7 +130,7 @@ for (const deck of ['luck', 'fate']) E.CARDS[deck].forEach((c, i) => { s = start
   card('perLand', -150, () => { lands(); s.ps[0].cash = 100; }); assert.equal(s.step, 'debt', '錢不夠要籌錢');
   assert.deepEqual(card('allCash', 1000, () => { s.ps[2].out = true; }).map(p => p.cash), [16000, 16000, 15000]);
   assert.equal(card('loanPct', 20, () => { s.ps[0].loan = 5000; })[0].loan, 4000);
-  for (const [k, d] of [['rich', 1000], ['poor', -600], ['luck', 0], ['bad', 0]]) { const p = card('god', k, () => { s.god = { k: 'rich', t: 20 }; })[0]; assert.deepEqual([p.god.k, p.cash, s.god.t], [k, 15000 + d, 20]); }
+  for (const [k, d] of [['rich', 1000], ['poor', -600], ['luck', 0], ['bad', 0]]) { const p = card('god', k, () => { s.god = { k: 'rich', t: 20 }; s.ps[1].god = { k, left: 2 }; })[0]; assert.deepEqual([p.god, p.cash, s.god && s.god.t, s.ps[1].god], [{ k, left: 4 }, 15000 + d, k === 'rich' ? null : 20, null]); }
   assert.deepEqual(card('swap', 1, () => { s.ps[1].jail = 1; s.ps[1].pos = 30; s.ps[2].pos = 12; }).map(p => p.pos), [12, 30, 7]); assert.equal(s.step, 'next');
   card('swap', 1, () => { s.ps[1].jail = s.ps[2].jail = 1; }); assert.equal(s.ps[0].pos, 7);
   assert.deepEqual(card('steal', 1, () => { s.ps[1].tools = [4]; }).map(p => p.tools), [[4], [], []]); assert.deepEqual(card('steal', 1, () => { s.ps[0].tools = [0, 0, 0, 0, 0]; s.ps[1].tools = [4]; })[1].tools, [4]);
@@ -134,7 +139,7 @@ for (const deck of ['luck', 'fate']) E.CARDS[deck].forEach((c, i) => { s = start
 // 全電腦整局：現金不會變負、會分出勝負
 E.rand = Math.random;
 for (const map of Object.keys(E.MAPS)) for (const n of map === 'tw' ? [2, 3, 4, 6] : [4]) { E.useMap(map); const R = [];
-  let open = 0; const N = 150; let offers = 0, loans = 0; for (let g = 0; g < N; g++) { s = start(n, false); let k = 0; while (s.phase === 'play' && k++ < 60000) { E.tick(); s.ps.forEach(p => assert(p.cash >= 0 && p.save >= 0 && p.loan >= 0 && Number.isInteger(p.cash + p.save + p.loan), JSON.stringify(p))); } if (s.phase === 'play') open++; if (s.log.some(l => /成交/.test(l.text))) offers++; if (s.log.some(l => /借了/.test(l.text))) loans++; R.push(s.round); }
+  let open = 0; const N = 150; let offers = 0, loans = 0; for (let g = 0; g < N; g++) { s = start(n, false); let k = 0; while (s.phase === 'play' && k++ < 60000) { E.tick(); const gods = [s.god, ...s.ps.map(p => p.god)].filter(Boolean).map(g => g.k); assert.equal(new Set(gods).size, gods.length, '同一種神明只能有一位'); s.ps.forEach(p => assert(p.cash >= 0 && p.save >= 0 && p.loan >= 0 && Number.isInteger(p.cash + p.save + p.loan), JSON.stringify(p))); } if (s.phase === 'play') open++; if (s.log.some(l => /成交/.test(l.text))) offers++; if (s.log.some(l => /借了/.test(l.text))) loans++; R.push(s.round); }
   assert.equal(open, 0); R.sort((a, b) => a - b); console.log(`${E.MAPS[map].name} ${n} 人：輪數中位 ${R[N / 2]}，九成在 ${R[N * .9]} 輪內，沒分出勝負 ${open}/${N}；最後 120 則紀錄裡有成交的 ${offers} 局、有貸款的 ${loans} 局`); }
 // 電腦用道具卡：聰明的用遙控骰子躲開前面的飯店，普通的只拿來搶好地；簡單的亂用，但不會卡住
 { const run = q => { s = start(2, false); s.ps[0].iq = q; E.rand = () => 0.5; s.round = 9; s.ps[0].cash = 5000; s.ps[0].tools = [5]; E.TILES.forEach((x, i) => { if (x.price) s.own[i] = { by: 1, lv: x.cost ? 4 : 0 }; }); E.tick(); return s.ps[0].tools.length; }; assert.equal(run(2), 0); assert.equal(run(1), 1); E.rand = Math.random; }

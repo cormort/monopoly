@@ -105,7 +105,7 @@ const TOOLS = [
   { name: '遙控骰子', t: '指定這次要走 2 到 12 步。', need: 'steps' },
 ];
 const HAND = 5;
-// 神明：第 4 輪起出現在路上，經過就會跟著你 4 回合
+// 神明：第 4 輪起出現在路上，待 4 輪沒人遇到就離開；經過就會跟著你 4 回合。同一種神明，路上和玩家身上合計只會有一位
 const GODS = {
   rich: { name: '財神', t: '送你 1,000 元，過路費打對折。' }, luck: { name: '福神', t: '送你一張道具卡，蓋房子多送一棟。' },
   poor: { name: '窮神', t: '分給每位玩家 300 元，過路費要付兩倍。' }, bad: { name: '衰神', t: '弄丟一張道具卡，不能買地也不能蓋房子。' },
@@ -178,6 +178,9 @@ function getTool(p, i = Math.floor(rand() * TOOLS.length)) {
   p.tools.push(i); say(`${p.name} 拿到${TOOLS[i].name}。`, p.id);
 }
 function meetGod(p, k) {
+  // 抽卡請來的神明若已在路上或別人身上，就從那裡過來
+  if (S.god && S.god.k === k) S.god = null;
+  S.ps.forEach(o => { if (o !== p && hasGod(o, k)) { o.god = null; say(`${GODS[k].name}離開了 ${o.name}。`, o.id); } });
   p.god = { k, left: GOD_TURNS };
   say(`${p.name} 遇到${GODS[k].name}！${GODS[k].t}`, p.id);
   if (k === 'rich') gain(p, 1000, 'card', '財神');
@@ -294,10 +297,11 @@ function finish(why) {
 }
 // 路上同時只有一位神明；沒有的話每輪有一半機會出現在沒人的格子
 function spawnGod() {
-  if (S.god || S.round < 3 || rand() < 0.5) return;
-  const k = Object.keys(GODS)[Math.floor(rand() * 4)], free = TILES.map((x, i) => i).filter(i => i % SIDE && !S.blocks[i] && !S.ps.some(p => !p.out && p.pos === i));
-  if (!free.length) return;
-  S.god = { k, t: free[Math.floor(rand() * free.length)] };
+  if (S.god) { if (--S.god.left <= 0) { say(`${GODS[S.god.k].name}離開了${TILES[S.god.t].name}。`); S.god = null; } return; }
+  if (S.round < 3 || rand() < 0.5) return;
+  const kinds = Object.keys(GODS).filter(k => !S.ps.some(p => hasGod(p, k))), k = kinds[Math.floor(rand() * kinds.length)], free = TILES.map((x, i) => i).filter(i => i % SIDE && !S.blocks[i] && !S.ps.some(p => !p.out && p.pos === i));
+  if (!k || !free.length) return;
+  S.god = { k, t: free[Math.floor(rand() * free.length)], left: GOD_TURNS };
   say(`${GODS[k].name}出現在${TILES[S.god.t].name}！`);
 }
 function nextTurn() {
