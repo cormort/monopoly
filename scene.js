@@ -127,9 +127,13 @@ function build(id) {
   for (let k = 0; k < 5; k++) { const c = put(model('cloud'), -9 + k * 4.6, 1.2 + k % 2 * .7, -9.2 - k % 3 * 1.5, 2 + k % 3 * .5); clouds.push(c); board.add(c); }
   dice = [0, 1].map(k => put(model('die'), -.36 + k * .72, .13 + .21, .85, .42)); dice.push(d12(own)); dice.forEach(d => board.add(d)); showDice();
   here = own(flat(new THREE.ShapeGeometry(rounded(1, 1, .08, .09), 3), HOT, TOP + .012, { emissive: HOT, emissiveIntensity: .5 })); here.visible = false;
+  // 移動中的玩家頭上的箭頭：紅底白邊，永遠面向鏡頭、不會被建築擋住；原點在箭尖
+  const pointer = (pts, color, order) => { const m = own(new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p)))), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false, toneMapped: false }))); m.renderOrder = order; return m; };
+  arrow = pointer([[0, -.07], [.37, .34], [.17, .34], [.17, .68], [-.17, .68], [-.17, .34], [-.37, .34]], '#ffffff', 8);
+  arrow.add(pointer([[0, 0], [.26, .29], [.12, .29], [.12, .63], [-.12, .63], [-.12, .29], [-.26, .29]], HOT, 9)); arrow.visible = false;
   scene.add(board);
 }
-let here, blocks = {}, gods = []; const GOD_COLOR = { rich: '#f0b323', luck: '#e8382f', poor: '#6f7a80', bad: '#5a3d8a' };
+let here, arrow, blocks = {}, gods = []; const GOD_COLOR = { rich: '#f0b323', luck: '#e8382f', poor: '#6f7a80', bad: '#5a3d8a' };
 
 // ── 狀態 → 畫面 ──
 const FACES = { 1: V(0, 1, 0), 6: V(0, -1, 0), 2: V(0, 0, 1), 5: V(0, 0, -1), 3: V(1, 0, 0), 4: V(-1, 0, 0) };
@@ -158,10 +162,10 @@ function sync(S, ME) {
   if (!ready) return;
   wake();
   if (mapId !== MAP) build(MAP);
-  if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
+  if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = arrow.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
   if (!gameId) resize(); // 上方按鈕出現後重新量畫面
   if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; held = false; }
-  while (tokens.length < S.ps.length) { const i = tokens.length, t = 't' + S.ps[i].piece, o = model(M[t] ? t : 't' + i, PLAYER[i]); board.add(o); tokens.push({ o, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
+  while (tokens.length < S.ps.length) { const i = tokens.length, t = 't' + S.ps[i].piece, o = model(M[t] ? t : 't' + i, PLAYER[i]); board.add(o); tokens.push({ o, tall: new THREE.Box3().setFromObject(o).max.y, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
   const rk = `${S.id}/${S.rollN}`;
   if (kind !== (S.die || 2)) { kind = S.die || 2; roll = null; showDice(); }
   if (kind === 12) D12.forEach((f, i) => f.material.color.set(i === S.dice[0] - 1 ? '#ffd23f' : '#a184dc')); // 擲出的數字標亮，才不會看成側面的
@@ -307,7 +311,9 @@ function frame(now = performance.now()) {
       t.o.position.y = TOP + (active && !still ? Math.abs(Math.sin(time * 4)) * .09 : 0); t.o.scale.setScalar(s);
     });
     gods.forEach((g, k) => { if (!g.o) return; const y = TOP + .08 + Math.sin(time * 3 + k) * .06; if (k === 6) { const p = spot(state.god.t); g.o.position.set(p.x, y, p.z); } else { const q = tokens[k].o.position; g.o.position.set(q.x + .27, q.y + y - TOP + .1, q.z - .2); g.o.scale.setScalar(.45); } });
-    const a = tokens[state.turn]; focus = a && a.o.position;
+    const a = tokens[state.turn]; arrow.visible = !!a && a.o.visible && (state.step === 'moving' || a.path.length > 0);
+    if (arrow.visible) { const q = a.o.position; arrow.scale.setScalar(mode === 'all' ? 1.7 : .9); arrow.quaternion.copy(cam.quaternion); arrow.position.set(q.x, q.y + a.tall * a.o.scale.y, q.z).add(V(0, .14 + (still ? 0 : Math.abs(Math.sin(time * 5)) * .14), 0).applyQuaternion(cam.quaternion)); }
+    focus = a && a.o.position;
     if (solo) focus = roll ? PLAZA : fx ? fx.p : state.step === 'roll' ? PLAZA : focus; // 單機：先看骰子，擲完再移到走棋的人；用卡片時看特效
     if (here.visible && a) { const p = spot(a.at), [w, h] = dims(a.at); here.position.x = p.x; here.position.z = p.z; here.scale.set(w, h, 1); here.material.emissiveIntensity = .4 + Math.sin(time * 5) * .3; }
   }

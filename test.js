@@ -149,6 +149,8 @@ for (const [save, want] of [[9000, [7000, 4000, 0]], [0, [7000, 0, 5000]]]) { s 
 { const play = (seats, limit) => { E.newGame(seats.map(([iq, mood]) => ({ name: 'x', human: false, iq, mood })), limit); s = E.S; for (let k = 0; s.phase === 'play' && k < 60000; k++) E.tick(); assert.equal(s.phase, 'end', JSON.stringify(seats)); return s.rank[0]; };
   for (const q of [0, 1, 2]) E.MOODS.forEach((_, m) => { for (let g = 0; g < 12; g++) play([[q, m], [2, g % 5], [g % 3, 0], [q, m]], g % 2 ? 0 : 20); });
   for (const hi of [1, 2]) { let win = 0; for (let g = 0; g < 100; g++) win += play([[hi, 0], [hi - 1, 0], [hi, 0], [hi - 1, 0]], 0) % 2 === 0; assert(win > 60, `智商 ${hi} 只贏 ${win}%`); } }
+// 暫停中誰都不能操作，繼續後照常
+s = start(); s.paused = true; assert(!E.act(0, 'roll')); assert.equal(s.step, 'roll'); s.paused = false; assert(E.act(0, 'roll'));
 // 電腦代玩：不用輪到自己就能開關；開著時電腦幫真人走，關掉就停下來等；電腦、出局的人和亂填的座位不能開
 s = start(3); assert(E.act(1, 'auto', 1)); assert(!E.act(1, 'auto', 1), '已經開了'); assert(!E.needsTick()); assert(E.act(0, 'auto', 1)); assert(E.needsTick()); { const n = s.rollN; for (let k = 0; k < 5; k++) E.tick(); assert(s.rollN > n, '電腦要幫他擲骰'); }
 s = start(3); E.act(0, 'auto', 1); E.act(0, 'auto', 0); { const n = s.rollN; assert(!E.needsTick()); E.tick(); assert.equal(s.rollN, n); }

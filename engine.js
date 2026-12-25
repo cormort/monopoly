@@ -410,7 +410,7 @@ function act(seat, a, t) {
     if (S.phase !== 'play' || !p || p.out || !p.human || !!p.auto === on) return false;
     p.auto = on; say(on ? `${p.name} 交給電腦代玩。` : `${p.name} 換回自己玩。`); return true;
   }
-  if (S.phase !== 'play' || seat !== actor().id || !(ALLOWED[S.step] || []).includes(a)) return false;
+  if (S.phase !== 'play' || S.paused || seat !== actor().id || !(ALLOWED[S.step] || []).includes(a)) return false;
   if (INT_ARGS.has(a) && !Number.isSafeInteger(t)) return false;
   S.mv = (S.mv || 0) + 1; ACTS[a](actor(), t);
   if (S.step === 'debt' && cur().cash >= S.debt.amt) payDebt();

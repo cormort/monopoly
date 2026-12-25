@@ -45,7 +45,7 @@ let timer, idleAuto = null, speed = 1; // idleAuto＝這個座位目前由電腦
 function schedule() {
   clearTimeout(timer);
   if (idleAuto && (idleAuto.id !== S.id || idleAuto.turn !== S.turn)) idleAuto = null;
-  if (S.phase !== 'play' || NET.role === 'client' || away()) return;
+  if (S.phase !== 'play' || NET.role === 'client' || S.paused || away()) return;
   const auto = !!idleAuto && actor().id === idleAuto.seat;
   if (needsTick() || auto) timer = setTimeout(() => { tick(auto); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1500 + Math.abs(S.steps) * 360 : S.step === 'next' ? 1500 : S.step === 'card' ? 4800 : 1700) + (speed && freshFx() && (fxOn || NET.conns.size) ? 2800 / speed : 0));
   else if (NET.conns.size) timer = setTimeout(() => { idleAuto = { id: S.id, turn: S.turn, seat: actor().id }; say(`${actor().name} 太久沒動作，這回合由電腦代走。`); tick(true); changed(); }, IDLE);
@@ -337,13 +337,17 @@ View.onTile = t => { if (S.phase !== 'lobby') openSheet('deed', t); };
 View.onHop = t => beep([420 + t * 13, 0, .05]);
 View.ready = () => { $('loading').hidden = true; View.sync(S, ME); };
 View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
-$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a, +a.dataset.n || undefined); };
+$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'pause') pause(); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a, +a.dataset.n || undefined); };
+// 暫停：只有單機或房主能按；大家都不能操作，電腦也停下來，直到按「繼續」
+function pause() { if (NET.role === 'client' || S.phase !== 'play') return; S.paused = !S.paused; changed(); }
+$('pause').onclick = pause;
 function backToLobby() { if (NET.role === 'client') return netReset(''); if (!TEST) save('game', ''); S = { phase: 'lobby' }; changed(); }
 
 const autoOn = () => !!(S.ps && S.ps[ME] && S.ps[ME].auto && !S.ps[ME].out); // 我正交給電腦代玩
 // 現在輪到誰、發生什麼事、可以按什麼
 function status() {
   const p = cur(), bot = autoOn(), mine = actor().id === ME && !bot, x = TILES[p.pos], n = esc(p.name), b = (a, t, go, off, n) => `<button data-a="${a}" ${n ? `data-n="${n}"` : ''} class="${go ? 'go' : ''}" ${off ? 'disabled' : ''}>${t}</button>`;
+  if (S.paused && S.phase === 'play') return ['遊戲暫停中', NET.role === 'client' ? '房主按「繼續」就會接著玩。' : '休息一下，按「繼續」接著玩。', NET.role === 'client' ? '' : b('pause', '繼續', 1)];
   if (S.wait) return ['等玩家連回來', NET.role === 'client' ? '房主在等其他人回來，到齊就會繼續。' : `還沒回來：${missing().map(p => esc(p.name)).join('、')}。請他們在手機上按「加入」，房間代碼是 ${NET.code}。`, NET.role === 'client' || !S.ps.some(p => p.human) ? '' : b('nowait', '不等了，先由電腦代打', 1)];
   if (away()) return ['等玩家連回來', '所有手機都斷線了，遊戲先暫停。重新打開手機上的遊戲就會繼續。', ''];
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
@@ -403,7 +407,7 @@ sheetEl.onclick = e => {
   if (b.dataset.do) send(b.dataset.do, +b.dataset.n);
 };
 sheetEl.oninput = e => { if (e.target.id !== 'amt') return; const m = +e.target.max; bankAmt = Math.min(m, +e.target.value); $('amt-n').textContent = money(bankAmt); $('amt-go').disabled = !bankAmt; };
-const can = a => S.phase === 'play' && actor().id === ME && !autoOn() && (ALLOWED[S.step] || []).includes(a);
+const can = a => S.phase === 'play' && !S.paused && actor().id === ME && !autoOn() && (ALLOWED[S.step] || []).includes(a);
 const gcol = t => TILES[t].g ? `var(--${TILES[t].g})` : '#6fa5aa';
 // 這塊地現在能做的事；做不到的說明原因，不要只給灰色按鈕
 function lotOps(t) {
@@ -425,7 +429,7 @@ function lotOps(t) {
 }
 const lot = t => { const o = S.own[t], x = TILES[t]; return `<div class="lot" style="--g:${gcol(t)}"><div><span class="name">${x.name}</span> <span class="note">${o.by === ME ? '' : esc(S.ps[o.by].name) + '・'}${o.pawn ? '典當中' : x.cost ? LV_NAME[o.lv] : '車站'}${o.by === ME && x.g && fullSet(t) ? '・已集滿' : ''}</span></div><div>${o.pawn ? '收不到過路費' : `過路費 ${money(rentOf(t))}`}</div><div class="ops">${lotOps(t)}</div></div>`; };
 const head = (title, g) => `<div class="dh ${g ? 'w' : ''}" style="${g ? `--g:${g}` : ''}"><h2 id="sheet-t">${title}</h2><button data-x>關閉</button></div><div class="db">`;
-const when = () => !S.ps[ME] || S.phase !== 'play' || S.ps[ME].out ? '' : S.step === 'debt' && S.turn === ME ? `<p class="err">還差 ${money(S.debt.amt - S.ps[ME].cash)}，籌到就自動付清。</p>` : can('save') ? '' : `<p class="note">${autoOn() ? '電腦代玩中，按「換我自己玩」才能操作。' : '輪到你、擲骰子之前才能操作，現在先看看。'}</p>`;
+const when = () => !S.ps[ME] || S.phase !== 'play' || S.ps[ME].out ? '' : S.step === 'debt' && S.turn === ME ? `<p class="err">還差 ${money(S.debt.amt - S.ps[ME].cash)}，籌到就自動付清。</p>` : can('save') ? '' : `<p class="note">${S.paused ? '遊戲暫停中，按「繼續」後才能操作。' : autoOn() ? '電腦代玩中，按「換我自己玩」才能操作。' : '輪到你、擲骰子之前才能操作，現在先看看。'}</p>`;
 // 這張道具卡現在能用在哪些對象：[值, 顯示文字]
 function toolPicks(i) {
   const p = S.ps[ME], far = t => `${TILES[t].name}（前方 ${(t - p.pos + SIZE) % SIZE} 格）`, all = TILES.map((x, t) => t).sort((a, b) => (a - p.pos + SIZE) % SIZE - (b - p.pos + SIZE) % SIZE);
@@ -514,6 +518,7 @@ function render() {
   if (document.body.classList.contains('lobby') === play) scrollTo(0, 0);
   document.body.className = (play ? 'game' : 'lobby') + (tv() ? ' tv' : '') + (TEST ? ' test' : '') + (folded ? ' fold' : ''); keepAwake();
   $('fold').hidden = !canFold; $('fold').textContent = folded ? '展開面板' : '收合面板'; $('fold').setAttribute('aria-expanded', String(!folded));
+  $('pause').hidden = S.phase !== 'play' || NET.role === 'client'; $('pause').textContent = S.paused ? '繼續' : '暫停';
   $('bgm').hidden = play ? NET.role === 'client' && L.tv : !tv();
   $('setup').hidden = $('logo').hidden = play; $('play').hidden = $('round').hidden = $('cam').hidden = $('mute').hidden = $('fx-btn').hidden = $('quit').hidden = !play;
   if (play) { playFx(); renderGame(); } else { $('fx').hidden = true; fxId = null; $('card').hidden = true; closeSheet(); renderLobby(); }
