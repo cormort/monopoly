@@ -47,7 +47,7 @@ function schedule() {
   if (idleAuto && (idleAuto.id !== S.id || idleAuto.turn !== S.turn)) idleAuto = null;
   if (S.phase !== 'play' || NET.role === 'client' || away()) return;
   const auto = !!idleAuto && actor().id === idleAuto.seat;
-  if (needsTick() || auto) timer = setTimeout(() => { tick(auto); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1250 + Math.abs(S.steps) * 200 : S.step === 'next' ? 700 : S.step === 'card' ? 3000 : 900) + (speed && freshFx() && (fxOn || NET.conns.size) ? 2800 / speed : 0));
+  if (needsTick() || auto) timer = setTimeout(() => { tick(auto); changed(); }, speed && 1 / speed * (S.step === 'moving' ? 1500 + Math.abs(S.steps) * 360 : S.step === 'next' ? 1500 : S.step === 'card' ? 4800 : 1700) + (speed && freshFx() && (fxOn || NET.conns.size) ? 2800 / speed : 0));
   else if (NET.conns.size) timer = setTimeout(() => { idleAuto = { id: S.id, turn: S.turn, seat: actor().id }; say(`${actor().name} 太久沒動作，這回合由電腦代走。`); tick(true); changed(); }, IDLE);
 }
 const away = () => !!S.wait || tv() && S.phase === 'play' && !S.ps.some(p => p.human); // 大螢幕模式下手機全斷線：停下來等，不讓電腦自己玩完

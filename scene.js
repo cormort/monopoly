@@ -172,7 +172,7 @@ function sync(S, ME) {
     t.o.visible = !p.out;
     if (end === p.pos) return;
     const walk = i === S.turn && S.step === 'moving' && S.steps, n = Math.abs(S.steps);
-    if (walk && (end + S.steps + SIZE) % SIZE === p.pos) for (let k = 1; k <= n; k++) t.path.push({ to: (end + Math.sign(S.steps) * k + SIZE) % SIZE, d: .19, h: .32 });
+    if (walk && (end + S.steps + SIZE) % SIZE === p.pos) for (let k = 1; k <= n; k++) t.path.push({ to: (end + Math.sign(S.steps) * k + SIZE) % SIZE, d: .35, h: .32 });
     else t.path.push({ to: p.pos, d: .55, h: 1.4 }); // 進看守所或畫面跟不上：直接飛過去
     if (roll) t.wait = .95 - roll.t;
     if (fx) t.wait = Math.max(t.wait, HIT + .3 - fx.t); // 先看完卡片特效再走
