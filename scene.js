@@ -313,7 +313,7 @@ function frame(now = performance.now()) {
     });
     gods.forEach((g, k) => { if (!g.o) return; const y = TOP + .08 + Math.sin(time * 3 + k) * .06; if (k === 6) { const p = spot(state.god.t); g.o.position.set(p.x, y, p.z); } else { const q = tokens[k].o.position; g.o.position.set(q.x + .27, q.y + y - TOP + .1, q.z - .2); g.o.scale.setScalar(.45); } });
     const a = tokens[state.turn]; arrow.visible = !!a && a.o.visible && (state.step === 'moving' || a.path.length > 0);
-    if (arrow.visible) { const q = a.o.position; arrow.scale.setScalar(mode === 'all' ? 1.7 : .9); arrow.quaternion.copy(cam.quaternion); arrow.position.set(q.x, q.y + a.tall * a.o.scale.y, q.z).add(V(0, .14 + (still ? 0 : Math.abs(Math.sin(time * 5)) * .14), 0).applyQuaternion(cam.quaternion)); }
+    if (arrow.visible) { const q = a.o.position; arrow.scale.setScalar(mode === 'all' ? 1.2 : .65); arrow.quaternion.copy(cam.quaternion); arrow.position.set(q.x, q.y + a.tall * a.o.scale.y, q.z).add(V(0, .14 + (still ? 0 : Math.abs(Math.sin(time * 5)) * .14), 0).applyQuaternion(cam.quaternion)); }
     focus = a && a.o.position;
     if (solo) focus = roll ? PLAZA : fx ? fx.p : state.step === 'roll' ? PLAZA : focus; // 單機：先看骰子，擲完再移到走棋的人；用卡片時看特效
     if (here.visible && a) { const p = spot(a.at), [w, h] = dims(a.at); here.position.x = p.x; here.position.z = p.z; here.scale.set(w, h, 1); here.material.emissiveIntensity = .4 + Math.sin(time * 5) * .3; }
