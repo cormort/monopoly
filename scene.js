@@ -35,7 +35,7 @@ sun.position.set(-5, 10, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048,
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 });
 scene.add(hemi, sun);
 const ctl = new OrbitControls(cam, canvas);
-Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 4, maxDistance: 34, maxPolarAngle: 1.35, minPolarAngle: .15 });
+Object.assign(ctl, { enableDamping: true, screenSpacePanning: false, touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN }, minDistance: 4, maxDistance: 34, maxPolarAngle: 1.35, minPolarAngle: .15 });
 
 const M = {}, tinted = new WeakMap(); // 模型；tinted＝Owner 材質依顏色共用一份，避免每次蓋房都 clone
 // 景點擺在自己那格旁邊：後排放棋盤外側（不擋字），其他三邊放內側；縮放到同樣大小
@@ -157,6 +157,7 @@ const dieX = k => kind === 2 ? -.36 + k * .72 : 0, dieY = () => kind === 12 ? .1
 const lie = (n, k) => kind === 12 && D12[n - 1] ? new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2).multiply(D12[n - 1].quaternion.clone().invert()) : rest(n, .35 - k * .6);
 function showDice() { const on = live(); dice.forEach(d => { d.visible = on.includes(d); }); on.forEach((d, k) => d.position.set(dieX(k), dieY(), .85)); }
 let rollKey = '', roll = null, gameId = null, mode = 'all', solo = false, held = false, turnKey = '';
+const hold = v => { if (held !== v) { held = v; View.onHold(v); } };
 function sync(S, ME) {
   state = S.phase === 'lobby' ? null : S; me = ME;
   if (!ready) return;
@@ -164,7 +165,7 @@ function sync(S, ME) {
   if (mapId !== MAP) build(MAP);
   if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = arrow.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
   if (!gameId) resize(); // 上方按鈕出現後重新量畫面
-  if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; held = false; }
+  if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; hold(false); }
   while (tokens.length < S.ps.length) { const i = tokens.length, t = 't' + S.ps[i].piece, o = model(M[t] ? t : 't' + i, PLAYER[i]); board.add(o); tokens.push({ o, tall: new THREE.Box3().setFromObject(o).max.y, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
   const rk = `${S.id}/${S.rollN}`;
   if (kind !== (S.die || 2)) { kind = S.die || 2; roll = null; showDice(); }
@@ -196,7 +197,7 @@ function sync(S, ME) {
   for (const t in S.blocks) if (!blocks[t]) { const p = spot(+t), o = blocks[t] = put(model('block'), p.x, TOP, p.z, .95, side(+t) % 2 ? Math.PI / 2 : 0); board.add(o); }
   gods.forEach((g, k) => { const on = k < 6 ? S.ps[k] && S.ps[k].god && !S.ps[k].out && S.ps[k].god.k : S.god && S.god.k; if (g.k === on) return; if (g.o) board.remove(g.o); g.k = on; g.o = on ? put(model('god', GOD_COLOR[on]), 0, TOP, 0, .6) : null; if (g.o) board.add(g.o); });
   here.visible = S.phase === 'play';
-  const tk = `${S.id}/${S.turns}`; if (tk !== turnKey) { turnKey = tk; if (mode === 'follow') held = false; }
+  const tk = `${S.id}/${S.turns}`; if (tk !== turnKey) { turnKey = tk; if (mode === 'follow' && S.turn === ME) hold(false); } // 別人的回合不打斷正在看地圖的人
 }
 
 const home = V(.2, 12.4, 10.6).normalize(), look = V(0, 0, 0), want = V(0, 0, 0), wantPos = V(0, 0, 0), corners = [V(-(EDGE + 1.1), -.4, -(EDGE + 2.2)), V(EDGE + 1.1, -.4, -(EDGE + 2.2)), V(-(EDGE + .9), 1.35, -(EDGE + 1.5)), V(EDGE + .9, 1.35, -(EDGE + 1.5)), V(-(EDGE + 1.1), -.4, EDGE + 1.1), V(EDGE + 1.1, -.4, EDGE + 1.1), V(-(EDGE + 1.1), .5, EDGE + .2), V(EDGE + 1.1, .5, EDGE + .2)];
@@ -322,24 +323,26 @@ function frame(now = performance.now()) {
   else if (mode === 'follow' && focus) { want.set(focus.x * .8, 0, focus.z * (focus === PLAZA ? 1 : .8)); wantPos.copy(home).multiplyScalar(Math.max(6.5, fitD * .46)).add(want); }
   else { want.set(0, 0, 0); wantPos.copy(home).multiplyScalar(fitD); }
   if (!held) { const e = snap ? 1 : 1 - Math.exp(-dt * 3.2); ctl.target.lerp(want, e); cam.position.lerp(wantPos, e); snap = false; }
+  else { const t = ctl.target, x = THREE.MathUtils.clamp(t.x, -EDGE, EDGE) - t.x, z = THREE.MathUtils.clamp(t.z, -EDGE, EDGE) - t.z; t.x += x; t.z += z; cam.position.x += x; cam.position.z += z; } // 不會拖到棋盤外面
   const full = !!state && mode === 'all'; if (full !== shifted) { shifted = full; const [x, y, w, h] = shift; if (full) cam.setViewOffset(w, h, x, y, w, h); else cam.clearViewOffset(); }
   ctl.update(); renderer.render(scene, cam);
 }
 
-// 點格子看地契；拖曳是轉鏡頭
-const ray = new THREE.Raycaster(); let down = null;
-canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+// 點格子看地契；手指拖曳是移動地圖、兩指縮放，滑鼠拖曳是轉鏡頭
+const ray = new THREE.Raycaster(); let down = null, before = false;
+canvas.addEventListener('pointerdown', e => { if (e.isPrimary) before = held; down = e.isPrimary ? [e.clientX, e.clientY] : null; }, true); // 要比 OrbitControls 早一步，記下按之前的狀態
 canvas.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+  hold(before); // 只是點一下，不算拖過
   const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam);
   const hit = ray.intersectObjects(tiles)[0]; if (hit) View.onTile(hit.object.userData.i);
 });
-ctl.addEventListener('start', () => { if (state) held = true; });
+ctl.addEventListener('start', () => { if (state) hold(true); });
 new ResizeObserver(resize).observe(canvas);
 
 Object.assign(View, {
   sync, fx: startFx,
-  camera(m, alone) { mode = m; solo = alone; held = false; },
+  camera(m, alone) { mode = m; solo = alone; hold(false); },
   landmarks: () => MAPS[MAP].tiles.filter(x => x.mark && !M[x.mark]).map(x => x.mark), // 測試用：缺模型的景點
   screen(i) { const p = spot(i).setY(TOP).project(cam), r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }, // 測試用
   busy: () => !!roll || !!fx || tokens.some(t => t.path.length),

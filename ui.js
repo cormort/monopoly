@@ -1,5 +1,5 @@
 // 3D 場景（scene.js）會把自己的功能掛進來；它載不到時遊戲照樣能用按鈕玩
-const View = { sync() {}, fx() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, ready() {}, fail() {} };
+const View = { sync() {}, fx() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, onHold() {}, ready() {}, fail() {} };
 const TEST = new URLSearchParams(location.search).has('test'); // 電腦測試版：全部由電腦玩、可加速，棋盤用 flat.js
 const PLAYER = ['#3d4150', '#b8702f', '#1f62d6', '#e3a012', '#12907f', '#7f45d6'];
 const PIECES = ['🐻 黑熊', '🧋 珍奶', '🐦 藍鵲', '🍍 鳳梨', '🛵 機車', '🏮 天燈', '🐱 招財貓', '🐼 熊貓', '🐕 柴犬', '🥟 小籠包', '🐧 企鵝', '🚀 火箭']; // 第 n 個對應模型 t{n}
@@ -525,10 +525,10 @@ function render() {
   syncCam(); View.sync(S, ME); playMusic();
 }
 // 房主的畫面固定看整張地圖（常拿來投影給大家看）；其他人可以切成跟著棋子，單機沒選過就先用跟隨
-let camMode = load('cam', ''), camNow = '';
+let camMode = load('cam', ''), camNow = '', dragged = false; View.onHold = v => { dragged = v; labels(); };
 const cam = () => NET.role === 'host' ? 'all' : camMode || (NET.role ? 'all' : 'follow');
 function syncCam() { if (camNow !== cam() + NET.role) { camNow = cam() + NET.role; View.camera(cam(), !NET.role); labels(); } }
-const labels = () => { $('fx-btn').textContent = `特效：${fxOn ? '開' : '關'}`; $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = TEST ? `速度：${speed ? `${speed} 倍` : '最快'}` : NET.role === 'host' ? '看全圖' : `鏡頭：${cam() === 'all' ? '全景' : '跟隨'}`; };
+const labels = () => { $('fx-btn').textContent = `特效：${fxOn ? '開' : '關'}`; $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = TEST ? `速度：${speed ? `${speed} 倍` : '最快'}` : NET.role === 'host' ? '看全圖' : dragged ? `回到${cam() === 'all' ? '全景' : '跟隨'}` : `鏡頭：${cam() === 'all' ? '全景' : '跟隨'}`; };
 $('fx-btn').onclick = () => { fxOn = !fxOn; save('fx', fxOn ? '1' : ''); if (!fxOn) $('fx').hidden = true; labels(); };
 $('fold').onclick = () => { panelFold = !panelFold; render(); };
 $('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); labels(); };
@@ -538,7 +538,7 @@ $('full').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnab
 $('full').onclick = async () => { try { await (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (page.requestFullscreen || page.webkitRequestFullscreen).call(page)); } catch (e) {} };
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('full').textContent = isFull() ? '離開全螢幕' : '全螢幕'; });
 $('bgm').onclick = () => { if (music && blocked) return; music = !music; save('bgm', music ? '1' : ''); labels(); playMusic(); };
-$('cam').onclick = () => { if (TEST) { speed = { 1: 5, 5: 0, 0: 1 }[speed]; labels(); return schedule(); } if (NET.role === 'host') return View.camera('all'); camMode = cam() === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
+$('cam').onclick = () => { if (TEST) { speed = { 1: 5, 5: 0, 0: 1 }[speed]; labels(); return schedule(); } if (NET.role === 'host') return View.camera('all'); if (dragged) return View.camera(cam(), !NET.role); camMode = cam() === 'all' ? 'follow' : 'all'; save('cam', camMode); labels(); camNow = ''; syncCam(); };
 $('b-land').onclick = () => openSheet('land'); $('b-tool').onclick = () => openSheet('tool'); $('b-bank').onclick = () => openSheet('bank'); $('b-log').onclick = () => openSheet('log'); $('b-auto').onclick = () => send('auto', autoOn() ? 0 : 1);
 $('quit').onclick = () => { const c = NET.role === 'client'; if (TEST || (S.phase === 'end' && !c)) return backToLobby(); ask(c ? '要離開嗎？' : '要結束這局嗎？', S.phase === 'end' ? '離開後要重新掃碼才能再加入。' : c ? '你的位子會由電腦接手。' : NET.role ? '所有人都會回到大廳，這局不會保留。' : '會回到大廳，這局不會保留。', c ? '離開' : '結束這局', backToLobby); };
 const ready0 = View.ready; View.ready = () => { ready0(); camNow = ''; syncCam(); };
