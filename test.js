@@ -143,6 +143,9 @@ for (const map of Object.keys(E.MAPS)) for (const n of map === 'tw' ? [2, 3, 4, 
   assert.equal(open, 0); R.sort((a, b) => a - b); console.log(`${E.MAPS[map].name} ${n} 人：輪數中位 ${R[N / 2]}，九成在 ${R[N * .9]} 輪內，沒分出勝負 ${open}/${N}；最後 120 則紀錄裡有成交的 ${offers} 局、有貸款的 ${loans} 局`); }
 // 電腦用道具卡：聰明的用遙控骰子躲開前面的飯店，普通的只拿來搶好地；簡單的亂用，但不會卡住
 { const run = q => { s = start(2, false); s.ps[0].iq = q; E.rand = () => 0.5; s.round = 9; s.ps[0].cash = 5000; s.ps[0].tools = [5]; E.TILES.forEach((x, i) => { if (x.price) s.own[i] = { by: 1, lv: x.cost ? 4 : 0 }; }); E.tick(); return s.ps[0].tools.length; }; assert.equal(run(2), 0); assert.equal(run(1), 1); E.rand = Math.random; }
+// 簡單、普通的電腦：空地還多時留 10,000 現金、不到 4,500 就先領存款；空地剩 6 塊以下照舊
+for (const [iq, cash, save, sold, want] of [[1, 15000, 0, 0, [10000, 5000]], [1, 4400, 9000, 0, [9400, 4000]], [0, 4400, 3000, 0, [7400, 0]], [1, 4400, 9000, 20, [4400, 9000]], [1, 15000, 0, 20, [6000, 9000]], [2, 15000, 0, 0, [6000, 9000]]]) {
+  s = start(2, false); E.rand = () => .9; E.TILES.map((x, i) => i).filter(i => E.TILES[i].price).slice(0, sold).forEach(i => { s.own[i] = { by: 1, lv: 0 }; }); Object.assign(s.ps[0], { iq, cash, save }); E.tick(); assert.deepEqual([s.ps[0].cash, s.ps[0].save], want, `智商 ${iq}、現金 ${cash}、賣掉 ${sold} 塊`); } E.rand = Math.random;
 // 聰明的缺現金時先領存款，沒有存款才借錢
 for (const [save, want] of [[9000, [7000, 4000, 0]], [0, [7000, 0, 5000]]]) { s = start(2, false); Object.assign(s.ps[0], { iq: 2, cash: 2000, save }); E.tick(); assert.deepEqual([s.ps[0].cash, s.ps[0].save, s.ps[0].loan], want); }
 // 每種智商配每種個性都玩得完（不會卡在借了又還、存了又領），聰明的贏普通的、普通的贏簡單的

@@ -433,7 +433,7 @@ function reserve(p, n) {
 }
 // 擲骰前先管帳：每次只做一件事，條件都有留緩衝，不會存了又領、借了又還
 function aiManage(p) {
-  const mine = ownedBy(p.id), keep = vacant() > 4 ? 6000 : 3500;
+  const mine = ownedBy(p.id), land = iq(p) < 2 && vacant() > 6, keep = land ? 10000 : vacant() > 4 ? 6000 : 3500;
   if (p.cash < 1200 && p.save) return act(p.id, 'take', Math.min(p.save, 3000));
   if (p.loan && p.cash > 4000 && !(iq(p) === 2 && vacant() > 10)) return act(p.id, 'repay', Math.min(p.loan, p.cash - 3000));
   const back = mine.find(t => S.own[t].pawn && p.cash - redeemCost(t) > 2500);
@@ -446,6 +446,8 @@ function aiManage(p) {
     .find(t => S.own[t] && !S.own[t].pawn && p.cash + p.save - landWorth(t) * OFFER_X[bid(t)] > reserve(p, 2500) && !(S.round - S.refused[t] < 5));
   if (want != null) { const cost = landWorth(want) * OFFER_X[bid(want)]; return p.cash < cost ? act(p.id, 'take', Math.ceil(cost - p.cash)) : act(p.id, 'offer', want + 100 * bid(want)); }
   if (p.cash > keep + 2000) return act(p.id, 'save', p.cash - keep);
+  // 簡單和普通的：買地只能用現金，空地還多時少存一點，現金不多就先領出來
+  if (land && p.save && p.cash < 4500) return act(p.id, 'take', Math.min(p.save, 5000));
   // 聰明的：趁空地還多，先領存款、再借錢搶地
   if (iq(p) === 2 && p.save && p.cash < 3000 && vacant() > 10) return act(p.id, 'take', Math.min(p.save, 5000));
   if (iq(p) === 2 && !p.loan && p.cash < 3000 && vacant() > 10) return act(p.id, 'borrow', 5000);
