@@ -111,6 +111,21 @@ const GODS = {
   poor: { name: '窮神', t: '分給每位玩家 300 元，過路費要付兩倍。' }, bad: { name: '衰神', t: '弄丟一張道具卡，不能買地也不能蓋房子。' },
 };
 const GOD_TURNS = 4;
+// 小夥伴的任務：路上隨時有一隻在等人，經過就接到一個任務，4 回合內完成有獎勵，沒完成不罰。一個人一次只接一個
+const PALS = [{ name: '小橘貓', gift: '1,500 元' }, { name: '小藥丸', gift: '一張道具卡' }, { name: '青蛙', gift: '免費加蓋一棟' }];
+const PAL_ROUNDS = 3, QUEST_TURNS = 4, QUEST_CASH = 1500; // 等 3 輪沒人經過就換地方
+// ok＝接到時來不來得及做到；near＝前方 20 格內有沒有這種格子
+const near = (p, f) => { for (let n = 1; n <= 20; n++) if (f((p.pos + n) % SIZE)) return true; return false; };
+const QUESTS = {
+  buy: { t: () => '買到一塊地', ok: p => !hasGod(p, 'bad') && near(p, t => TILES[t].price && !S.own[t] && p.cash >= TILES[t].price) },
+  build: { t: () => '蓋一棟房子', ok: p => !hasGod(p, 'bad') && ownedBy(p.id).some(t => canBuild(t) && p.cash >= TILES[t].cost && (fullSet(t) || near(p, x => x === t))) },
+  go: { t: () => '經過起點', ok: p => p.pos >= SIZE - 20 },
+  tool: { t: () => '用一張道具卡', ok: p => p.tools.length > 0 },
+  stop: { t: () => '停在任何一個車站', ok: p => near(p, t => TILES[t].k === 'stop') },
+  card: { t: () => '停在機會或命運', ok: p => near(p, t => !!CARDS[TILES[t].k]) },
+  group: { t: q => `停在${GROUPS[q.g]}的任何一塊地`, ok: () => true },
+};
+const questText = q => QUESTS[q.q].t(q);
 let S = { phase: 'lobby' };
 let rand = Math.random;
 
@@ -155,7 +170,7 @@ function newGame(list, limit, map = MAP) {
 }
 
 function passGo(p) {
-  gain(p, GO_PAY, 'salary', '經過起點');
+  gain(p, GO_PAY, 'salary', '經過起點'); questHit(p, 'go');
   const got = Math.min(SAVE_MAX, Math.round(p.save * SAVE_RATE)), due = Math.round(p.loan * LOAN_RATE);
   p.save += got;
   if (got) p.book.interest = (p.book.interest || 0) + got;
@@ -169,6 +184,7 @@ function walk(p, n) {
     k++; p.pos = (p.pos + d + SIZE) % SIZE;
     if (d > 0 && p.pos === 0) passGo(p);
     if (S.god && S.god.t === p.pos) { const k = S.god.k; S.god = null; meetGod(p, k); }
+    if (S.pal && S.pal.t === p.pos && !p.quest) meetPal(p);
     if (S.blocks[p.pos]) { delete S.blocks[p.pos]; say(`${p.name} 撞上${TILES[p.pos].name}的路障，停了下來。`, p.id); break; }
   }
   S.steps = k * d;
@@ -187,6 +203,31 @@ function meetGod(p, k) {
   if (k === 'luck') getTool(p);
   if (k === 'poor') alive().filter(o => o !== p).forEach(o => { const n = Math.min(300, p.cash); gain(p, -n, 'card', '窮神'); gain(o, n, 'card', '窮神'); });
   if (k === 'bad' && p.tools.length) say(`${p.name} 弄丟了${TOOLS[p.tools.splice(Math.floor(rand() * p.tools.length), 1)[0]].name}。`, p.id);
+}
+// 沒人在等的時候，下一隻小夥伴出來；三隻輪流
+function spawnPal() {
+  if (S.pal) return;
+  const free = TILES.map((x, i) => i).filter(i => i % SIDE && !S.blocks[i] && !(S.god && S.god.t === i) && !S.ps.some(p => !p.out && p.pos === i));
+  if (!free.length) return;
+  S.palN = (S.palN || 0) + 1; S.pal = { k: S.palN % PALS.length, t: free[Math.floor(rand() * free.length)], left: PAL_ROUNDS };
+  say(`${PALS[S.pal.k].name}在${TILES[S.pal.t].name}等人接任務。`);
+}
+// 任務有進展，畫面拿來讓小夥伴反應：done＝完成，不然是剛接到
+const errand = (k, by, done) => { S.errand = { n: (S.errand ? S.errand.n : 0) + 1, k, by, done }; };
+function meetPal(p) {
+  const k = S.pal.k, all = Object.keys(QUESTS).filter(q => QUESTS[q].ok(p)), q = all[Math.floor(rand() * all.length)];
+  const g = TILES[(p.pos + 5 + Math.floor(rand() * 10)) % SIZE].g || 'F'; S.pal = null;
+  p.quest = { k, q, left: QUEST_TURNS }; if (q === 'group') p.quest.g = g;
+  errand(k, p.id, false); say(`${p.name} 接到${PALS[k].name}的任務：${QUEST_TURNS} 回合內${questText(p.quest)}，獎勵${PALS[k].gift}。`, p.id);
+}
+// 做了一件事，看看是不是任務要的；t＝停在哪一格
+function questHit(p, did, t) {
+  const q = p.quest; if (!q || q.q !== did || (did === 'group' && TILES[t].g !== q.g)) return;
+  p.quest = null; errand(q.k, p.id, true); say(`${p.name} 完成${PALS[q.k].name}的任務！`, p.id);
+  const lot = q.k === 2 && !hasGod(p, 'bad') ? ownedBy(p.id).sort((a, b) => landWorth(b) - landWorth(a)).find(canBuild) : null;
+  if (lot != null) { S.own[lot].lv++; say(`${p.name} 的${TILES[lot].name}免費加蓋一棟。`, p.id); }
+  else if (q.k === 1 && p.tools.length < HAND) getTool(p);
+  else { gain(p, QUEST_CASH, 'card', '任務獎金'); say(`${p.name} 領到任務獎金 ${money(QUEST_CASH)}。`, p.id); } // 沒地方蓋、卡片滿了也改領獎金
 }
 const hasGod = (p, k) => !!p.god && p.god.k === k;
 function toJail(p, why) {
@@ -220,7 +261,7 @@ function bankrupt() {
   const p = cur();
   give(p.cash + canRaise(p.id), S.debt.to, S.debt.cat, S.debt.tag); // 所有家當折現給債主，地回到銀行
   ownedBy(p.id).forEach(t => delete S.own[t]);
-  Object.assign(p, { cash: 0, save: 0, loan: 0, tools: [], free: 0, pass: 0, god: null, out: true, jail: 0 });
+  Object.assign(p, { cash: 0, save: 0, loan: 0, tools: [], free: 0, pass: 0, god: null, quest: null, out: true, jail: 0 });
   S.debt = null; S.again = false; S.step = 'next';
   say(`${p.name} 付不出來，破產出局。名下的地重新開放購買。`, p.id);
 }
@@ -236,7 +277,7 @@ function raiseOnce(p, need) {
 
 function landOn() {
   const p = cur(), t = p.pos, x = TILES[t], o = S.own[t];
-  S.step = 'next';
+  S.step = 'next'; questHit(p, x.g ? 'group' : CARDS[x.k] ? 'card' : x.k, t);
   if (x.price && hasGod(p, 'bad') && (!o || (o.by === p.id && canBuild(t)))) say(`${p.name} 被衰神纏著，${o ? '蓋不了房子' : '買不了地'}。`, p.id);
   else if (x.price && !o) {
     if (p.cash >= x.price) S.step = 'buy';
@@ -311,11 +352,13 @@ function nextTurn() {
   if (S.again && !cur().out) { S.again = false; S.step = 'roll'; return; }
   S.doubles = 0; S.again = false; S.built = S.offered = S.used = false;
   if (cur().god && --cur().god.left <= 0) { say(`${GODS[cur().god.k].name}離開了 ${cur().name}。`, S.turn); cur().god = null; }
+  if (cur().quest && --cur().quest.left <= 0) { say(`${cur().name} 沒趕上${PALS[cur().quest.k].name}的任務。`, S.turn); cur().quest = null; }
   do {
     S.turn = (S.turn + 1) % S.ps.length;
-    if (S.turn === S.first) { spawnGod(); const was = inflation(); S.hist.push(S.ps.map(p => worth(p.id))); S.round++; if (inflation() > was && !(S.limit && S.round > S.limit)) say(`第 ${S.round} 輪，物價上漲！過路費變成原價的 ${inflation()} 倍，車站不漲。`); }
+    if (S.turn === S.first) { spawnGod(); if (S.pal && --S.pal.left <= 0) S.pal = null; const was = inflation(); S.hist.push(S.ps.map(p => worth(p.id))); S.round++; if (inflation() > was && !(S.limit && S.round > S.limit)) say(`第 ${S.round} 輪，物價上漲！過路費變成原價的 ${inflation()} 倍，車站不漲。`); }
   } while (cur().out);
   if (S.limit && S.round > S.limit) { S.round = S.limit; return finish(`${S.limit} 輪結束，`); }
+  spawnPal();
   S.step = 'roll';
 }
 
@@ -327,11 +370,11 @@ const ACTS = {
     const ok = [() => x < SIZE && !S.blocks[x] && !S.ps.some(q => !q.out && q.pos === x), () => o && o.by !== p.id && o.lv > 0, () => here && here.by !== p.id && !here.pawn && !hasGod(p, 'bad') && p.cash >= landWorth(p.pos), () => true,
       () => S.ps[x] && x !== p.id && !S.ps[x].out && !S.ps[x].jail, () => x >= 2 && x <= 12 && !p.jail][i];
     if (!ok || !ok()) return;
-    S.used = true; p.tools.splice(at, 1);
+    S.used = true; p.tools.splice(at, 1); questHit(p, 'tool');
     effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % SIZE][i], i === 4 ? x : -1);
     if (i === 0) { S.blocks[x] = true; say(`${p.name} 在${TILES[x].name}放了路障。`, p.id); }
     if (i === 1) { o.lv = Math.max(0, o.lv - 2); say(`${p.name} 派怪獸踩爛了 ${S.ps[o.by].name} 在${TILES[x].name}的房子。`, p.id); }
-    if (i === 2) { const was = S.ps[here.by], cost = landWorth(p.pos); gain(p, -cost, 'estate', `買${TILES[p.pos].name}`); gain(was, cost, 'sale', `賣${TILES[p.pos].name}`); here.by = p.id; say(`${p.name} 用購地卡，花 ${money(cost)} 買下 ${was.name} 的${TILES[p.pos].name}。`, p.id); }
+    if (i === 2) { const was = S.ps[here.by], cost = landWorth(p.pos); gain(p, -cost, 'estate', `買${TILES[p.pos].name}`); gain(was, cost, 'sale', `賣${TILES[p.pos].name}`); here.by = p.id; questHit(p, 'buy'); say(`${p.name} 用購地卡，花 ${money(cost)} 買下 ${was.name} 的${TILES[p.pos].name}。`, p.id); }
     if (i === 3) { const all = alive(), each = Math.floor(all.reduce((s, q) => s + q.cash, 0) / all.length); all.forEach(q => gain(q, each - q.cash, 'card', '均富卡')); say(`${p.name} 用均富卡，每個人的現金都變成 ${money(each)}。`, p.id); }
     if (i === 4) { Object.assign(S.ps[x], { pos: JAIL, jail: 1 }); say(`${p.name} 陷害 ${S.ps[x].name}，把人送進看守所。`, p.id); }
     if (i === 5) { const a = Math.ceil(x / 2); S.dice = [a, x - a]; S.die = 2; S.rollN++; say(`${p.name} 用遙控骰子，走 ${x} 步。`, p.id); walk(p, x); }
@@ -362,7 +405,7 @@ const ACTS = {
   free(p) { if (!p.jail || !p.free) return; p.free--; p.jail = 0; effect(7, p.id, p.pos); say(`${p.name} 用掉免費交保卡。`, p.id); },
   buy(p) {
     const x = TILES[p.pos];
-    gain(p, -x.price, 'estate', `買${x.name}`); S.own[p.pos] = { by: p.id, lv: 0, pawn: false }; S.step = 'next';
+    gain(p, -x.price, 'estate', `買${x.name}`); S.own[p.pos] = { by: p.id, lv: 0, pawn: false }; S.step = 'next'; questHit(p, 'buy');
     say(`${p.name} 花 ${money(x.price)} 買下${x.name}${fullSet(p.pos) ? `，集滿${GROUPS[x.g]}，過路費多五成` : ''}。`, p.id);
   },
   build(p) { addHouse(p, p.pos); S.step = 'next'; },
@@ -383,7 +426,7 @@ const ACTS = {
   },
   yes(p) {
     const { t, from, price } = S.offer, b = S.ps[from];
-    gain(b, -price, 'estate', `買${TILES[t].name}`); gain(p, price, 'sale', `賣${TILES[t].name}`); S.own[t].by = from; S.offer = null; S.step = 'roll';
+    gain(b, -price, 'estate', `買${TILES[t].name}`); gain(p, price, 'sale', `賣${TILES[t].name}`); S.own[t].by = from; S.offer = null; S.step = 'roll'; questHit(b, 'buy');
     say(`成交！${TILES[t].name}換 ${b.name} 當地主${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費多五成` : ''}。`, from);
   },
   no(p) { S.refused[S.offer.t] = S.round; say(`${p.name} 不賣${TILES[S.offer.t].name}。`, p.id); S.offer = null; S.step = 'roll'; },
@@ -399,6 +442,7 @@ function addHouse(p, t) {
   gain(p, -x.cost, 'estate', `蓋${x.name}`); o.lv++;
   if (hasGod(p, 'luck') && o.lv < MAX_LV) { o.lv++; say(`福神幫忙，${x.name}多送一棟！`, p.id); }
   say(`${p.name} 在${x.name}${o.lv === MAX_LV ? '蓋了飯店' : `蓋到 ${o.lv} 棟房子`}，過路費變成 ${money(rentOf(t))}。`, p.id);
+  questHit(p, 'build');
 }
 const RAISE = ['take', 'borrow', 'down', 'pawn', 'drop'];
 const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'] };
@@ -454,9 +498,14 @@ function aiManage(p) {
   if (!p.loan && !p.save && p.cash < 1500 && vacant() > 6 && mood(p).buf < 2) return act(p.id, 'borrow', 4000);
   return false;
 }
+// 走 n 步對任務有沒有幫助；手上沒任務時，會經過小夥伴也好
+function questScore(p, n) {
+  const q = p.quest, t = (p.pos + n) % SIZE, x = TILES[t]; if (!q) return S.pal && (S.pal.t - p.pos + SIZE) % SIZE <= n ? .5 : 0;
+  return { go: p.pos + n >= SIZE, stop: x.k === 'stop', card: !!CARDS[x.k], group: x.g === q.g }[q.q] ? 1.5 : 0;
+}
 // 走 n 步的落點有多好：能集滿的地＞空地＞自己能蓋的地＞沒事＞要付過路費
 function stepScore(p, n) {
-  const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return !x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000;
+  const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return questScore(p, n) + (!x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000);
 }
 // 同上，再加上經過起點能領的錢
 const goScore = (p, n) => stepScore(p, n) + (p.pos + n >= SIZE ? GO_PAY / 1000 : 0);

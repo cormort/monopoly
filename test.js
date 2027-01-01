@@ -163,6 +163,22 @@ s = start(3); s.ps.forEach((_, i) => E.act(i, 'auto', 1)); for (let k = 0; s.pha
 s = start(); dice(1, 2); E.act(0, 'roll'); run(); E.act(0, 'buy'); assert.deepEqual([s.ps[0].last.d, s.ps[0].last.why], [-700, ['買' + E.TILES[3].name]]);
 run(); dice(2, 1); E.act(1, 'roll'); run(); for (const [i, d] of [[1, -70], [0, 70]]) assert.deepEqual([s.ps[i].last.d, s.ps[i].last.why], [d, [E.TILES[3].name + '過路費']]);
 E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (let g = 0; g < 8; g++) { s = start(4, false); for (let k = 0; s.phase === 'play' && k < 60000; k++) { const was = s.ps.map(p => p.cash); E.tick(); s.ps.forEach((p, i) => { if (p.out) return; const l = p.last && p.last.k === s.mv ? p.last : { d: 0, why: [] }; assert.equal(p.cash - was[i], l.d, JSON.stringify(l)); assert(l.why.every(w => typeof w === 'string' && w && w.length <= 12 && !/undefined/.test(w)), JSON.stringify(l)); }); } } }
+// 小夥伴的任務：經過就接到，一次一個；完成有獎勵，4 回合沒完成就取消，不罰錢
+{ const quest = (q, k = 0, more = {}) => { s = start(); s.ps[0].quest = { k, q, left: 4, ...more }; return s.ps[0]; }; let p;
+  s = start(); s.pal = { k: 1, t: 2, left: 3 }; dice(1, 2); E.act(0, 'roll'); p = s.ps[0]; assert(p.quest && p.quest.k === 1 && p.quest.left === 4); assert.equal(s.pal, null); assert.equal(s.errand.done, false);
+  p = quest('go'); s.pal = { k: 1, t: 2, left: 3 }; dice(1, 2); E.act(0, 'roll'); assert(s.pal, '手上有任務就不再接'); assert.equal(p.quest.q, 'go');
+  p = quest('buy'); dice(1, 2); E.act(0, 'roll'); run(); E.act(0, 'buy'); assert.equal(p.quest, null); assert.equal(p.cash, 15000 - 700 + 1500); assert(s.errand.done);
+  p = quest('go'); p.pos = 39; dice(1, 1); E.act(0, 'roll'); assert.equal(p.cash, 18500);
+  p = quest('stop'); dice(2, 3); E.act(0, 'roll'); E.tick(); assert.equal(p.quest, null); assert.equal(s.step, 'buy');
+  p = quest('card'); dice(1, 1); E.act(0, 'roll'); E.tick(); assert.equal(p.quest, null); assert.equal(s.step, 'card');
+  p = quest('group', 0, { g: 'A' }); dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(p.quest, null);
+  p = quest('group', 0, { g: 'B' }); dice(1, 2); E.act(0, 'roll'); E.tick(); assert(p.quest, '不是那一區不算');
+  p = quest('tool', 1); p.tools = [0]; dice(); E.act(0, 'use', 20); assert.equal(p.quest, null); assert.equal(p.tools.length, 1);
+  p = quest('tool', 1); p.tools = [0, 0, 0, 0, 0, 0]; dice(); E.act(0, 'use', 20); assert.equal(p.cash, 16500, '卡片滿了改領獎金');
+  p = quest('build', 2); for (const t of [1, 3, 4]) s.own[t] = { by: 0, lv: 0, pawn: false }; E.act(0, 'up', 1); assert.equal(p.quest, null); assert.deepEqual([1, 3, 4].map(t => s.own[t].lv), [2, 0, 0], '青蛙多蓋一棟在現在最值錢的地');
+  p = quest('go', 2); p.pos = 39; dice(1, 1); E.act(0, 'roll'); assert.equal(p.cash, 18500, '沒有地可以蓋就領獎金');
+  p = quest('stop'); p.quest.left = 1; s.step = 'next'; E.tick(); assert.equal(p.quest, null); assert.equal(p.cash, 15000); assert(s.pal, '沒人在等就會出來一隻');
+  E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (let g = 0; g < 10; g++) { s = start(4, false); for (let k = 0; s.phase === 'play' && k < 60000; k++) { E.tick(); if (s.pal) assert(s.pal.t % 10 && s.pal.left > 0); s.ps.forEach(p => { if (p.quest) assert(!p.out && p.quest.left > 0 ); }); assert(!/undefined/.test(s.log[s.log.length - 1].text)); } } } E.useMap('tw'); }
 // 存檔再讀回來，遊戲照樣能玩到結束
 E.useMap('tw'); s = start(4, false); for (let k = 0; E.S.phase === 'play' && k < 60000; k++) { E.S = JSON.parse(JSON.stringify(E.S)); E.tick(); } assert.equal(E.S.phase, 'end');
 console.log('ok');
