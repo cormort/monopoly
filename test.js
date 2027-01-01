@@ -181,6 +181,12 @@ E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (l
   for (const [n, f] of [[swap(6, 3)], [swap(3, 3)], [swap(3, 9)], [swap(3, 6, 7)], [-1], [null], [1e9], [swap(3, 6), () => { s.own[3].pawn = true; }], [swap(3, 6), () => { s.own[6].pawn = true; }], [swap(3, 6, 1), () => { s.ps[0].cash = 400; }], [swap(3, 6, 4), () => { s.ps[1].cash = 400; }], [swap(3, 6), () => { s.ps[0].god = { k: 'bad', left: 4 }; }], [swap(3, 6), () => { s.ps[1].god = { k: 'bad', left: 4 }; }]]) { set(); if (f) f(); E.act(0, 'swap', n); assert.equal(s.step, 'roll', String(n)); assert(!s.offered); }
   // 兩邊各差一塊：電腦會主動提出，對方電腦也會答應，兩邊都集滿
   s = start(2, false); s.ps.forEach(p => Object.assign(p, { cash: 5000, iq: 1 })); [[1, 0], [3, 0], [4, 1], [6, 1], [8, 1], [9, 0]].forEach(([t, by]) => { s.own[t] = { by, lv: 0, pawn: false }; }); E.rand = () => .5; E.tick(); assert.equal(s.step, 'offer'); E.tick(); assert.deepEqual([1, 3, 4, 6, 8, 9].map(t => s.own[t].by), [0, 0, 0, 1, 1, 1]); dice(); }
+// 道具商店：停在休息格先送一張，再花錢挑；拿滿或買不起就自動離開
+{ const shop = (cash, tools = []) => { s = start(); Object.assign(s.ps[0], { pos: 17, cash, tools }); dice(1, 2); E.act(0, 'roll'); E.tick(); return s.ps[0]; }; let p = shop(5000);
+  assert.equal(s.step, 'shop'); assert.equal(p.tools.length, 1); assert(!E.act(1, 'shop', 1)); for (const n of [0, 7, -1, null]) E.act(0, 'shop', n); assert.equal(p.cash, 5000);
+  E.act(0, 'shop', 2); assert.equal(p.cash, 3500); assert.equal(p.tools[1], 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 4); E.act(0, 'shop', 4); assert.equal(p.cash, 1500, '錢不夠不能買'); E.act(0, 'pass'); assert.equal(s.step, 'next'); assert.equal(s.auction, undefined, '離開商店不會開拍賣');
+  p = shop(5000, [0, 0, 0]); E.act(0, 'shop', 1); assert.equal(p.tools.length, 5); assert.equal(s.step, 'next', '拿滿就離開'); shop(5000, [0, 0, 0, 0]); assert.equal(s.step, 'next'); shop(499); assert.equal(s.step, 'next');
+  p = shop(1000); E.act(0, 'shop', 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 1); assert.equal(s.step, 'next'); assert.equal(p.cash, 0); }
 // 小夥伴的任務：經過就接到，一次一個；完成有獎勵，4 回合沒完成就取消，不罰錢
 { const quest = (q, k = 0, more = {}) => { s = start(); s.ps[0].quest = { k, q, left: 4, ...more }; return s.ps[0]; }; let p;
   s = start(); s.pal = { k: 1, t: 2, left: 3 }; dice(1, 2); E.act(0, 'roll'); p = s.ps[0]; assert(p.quest && p.quest.k === 1 && p.quest.left === 4); assert.equal(s.pal, null); assert.equal(s.errand.done, false);

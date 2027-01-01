@@ -65,7 +65,7 @@ const PAWN = 0.5, REDEEM = 0.55, RESALE = 0.7; // 典當拿回、贖回要付、
 const OFFER_X = [1, 1.5, 2]; // 向別人收購時的出價倍數
 const SWAP_CASH = [0, 500, 1000, 2000, -500, -1000, -2000]; // 交換土地時提出的人補給對方多少，負的是要對方補
 const PASS_MIN = 1000; // 免付過路費卡在過路費滿這個數字時自動使用
-const BOOK = { salary: '起點獎金', rentIn: '收過路費', rentOut: '付過路費', estate: '買地蓋屋', sale: '賣地典當', interest: '利息', card: '機會命運', tax: '稅金保釋金' };
+const BOOK = { salary: '起點獎金', rentIn: '收過路費', rentOut: '付過路費', estate: '買地蓋屋', sale: '賣地典當', interest: '利息', card: '機會命運', shop: '買道具卡', tax: '稅金保釋金' };
 // 卡片：cash 向銀行收付、each 跟每位玩家收付、go 前進到某格、trip 前往地圖的目的地、back 後退、fix 每棟房子的修繕費、near 最近的車站、
 // cashPct／savePct 現金或存款按比例增減、house 免費加蓋、quake 房子倒一棟、gap 最有錢的補貼最沒錢的、tool 道具卡、allSave／allTax／shock 影響所有人的新聞、jail、free、pass、
 // perLand 每塊地收付、allCash 每人都領、loanPct 貸款減幾成、god 神明跟著你、swap 跟隨機一人換位置、steal 抽走別人一張道具卡、again 再擲一次、amnesty 放出看守所的人
@@ -96,14 +96,14 @@ const CARDS = {
     { t: '冷氣壞了，付 1,000 元換新。', cash: -1000 }, { t: '投稿得獎，領 900 元。', cash: 900 }, { t: '跟團旅遊撿到便宜，前進到最近的車站。', near: 1 },
   ],
 };
-// 道具卡：擲骰前用，每回合一張，最多拿 5 張。need＝要指定什麼
+// 道具卡：擲骰前用，每回合一張，最多拿 5 張。need＝要指定什麼，cost＝在商店賣多少
 const TOOLS = [
-  { name: '路障卡', t: '放在任一格，第一個經過的人會被攔下來。', need: 'tile' },
-  { name: '怪獸卡', t: '拆掉別人一塊地上的兩棟房子。', need: 'house' },
-  { name: '購地卡', t: '站在別人的地上時，照現在的價值強制買下來。', need: '' },
-  { name: '均富卡', t: '所有玩家的現金加起來平分。存款不算。', need: '' },
-  { name: '陷害卡', t: '指定一位玩家進看守所。', need: 'player' },
-  { name: '遙控骰子', t: '指定這次要走 2 到 12 步。', need: 'steps' },
+  { name: '路障卡', cost: 500, t: '放在任一格，第一個經過的人會被攔下來。', need: 'tile' },
+  { name: '怪獸卡', cost: 1500, t: '拆掉別人一塊地上的兩棟房子。', need: 'house' },
+  { name: '購地卡', cost: 1200, t: '站在別人的地上時，照現在的價值強制買下來。', need: '' },
+  { name: '均富卡', cost: 2000, t: '所有玩家的現金加起來平分。存款不算。', need: '' },
+  { name: '陷害卡', cost: 1000, t: '指定一位玩家進看守所。', need: 'player' },
+  { name: '遙控骰子', cost: 800, t: '指定這次要走 2 到 12 步。', need: 'steps' },
 ];
 const HAND = 5;
 // 神明：第 4 輪起出現在路上，待 4 輪沒人遇到就離開；經過就會跟著你 4 回合。同一種神明，路上和玩家身上合計只會有一位
@@ -289,7 +289,7 @@ function landOn() {
   else if (x.price) charge(rentOf(t), o.by, `走到 ${S.ps[o.by].name} 的${x.name}`, 'rentOut', `${x.name}過路費`);
   else if (x.k === 'tax') charge(TAX, -1, '要繳稅', 'tax', '繳稅');
   else if (x.k === 'arrest') toJail(p, '被逮捕');
-  else if (x.k === 'rest') getTool(p);
+  else if (x.k === 'rest') { getTool(p); S.step = 'shop'; shopEnd(p); } // 送一張，再開商店
   else if (CARDS[x.k]) {
     const d = S.deck[x.k]; // 整疊抽完才重洗，不會一直抽到同一張
     if (!d.length) d.push(...CARDS[x.k].map((_, i) => [rand(), i]).sort((a, b) => a[0] - b[0]).map(e => e[1]));
@@ -317,6 +317,8 @@ function nextBid() {
   gain(p, -n, 'estate', `標到${TILES[t].name}`); S.own[t] = { by: p.id, lv: 0, pawn: false }; effect(8, p.id, t, n);
   say(`${p.name} 用 ${money(n)} 標到${TILES[t].name}${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費多五成` : ''}。`, p.id); questHit(p, 'buy');
 }
+// 卡片拿滿或哪張都買不起，就不用再逛了
+const shopEnd = p => { if (p.tools.length >= HAND || TOOLS.every(t => p.cash < t.cost)) S.step = 'next'; };
 function useCard() {
   const p = cur(), c = CARDS[S.card.deck][S.card.i], others = alive().filter(o => o !== p), mine = ownedBy(p.id).sort((a, b) => landWorth(b) - landWorth(a)), tag = cardText(S.card.deck, S.card.i).split(/[，。：]/)[0]; // 例如「發票中獎」
   S.card = null; S.step = 'next';
@@ -431,6 +433,7 @@ const ACTS = {
   build(p) { addHouse(p, p.pos); S.step = 'next'; },
   pass() { if (S.step === 'buy') startAuction(); else S.step = 'next'; },
   bid(p, k) { if (!BIDS[k - 1] || p.cash < bidPay(S.auction.t, k)) return; S.auction.bids[p.id] = k; S.auction.left.shift(); nextBid(); },
+  shop(p, n) { const t = TOOLS[n - 1]; if (!t || p.cash < t.cost || p.tools.length >= HAND) return; gain(p, -t.cost, 'shop', `買${t.name}`); p.tools.push(n - 1); say(`${p.name} 花 ${money(t.cost)} 買了${t.name}。`, p.id); shopEnd(p); }, // n＝卡片編號＋1
   nobid(p) { S.auction.bids[p.id] = 0; S.auction.left.shift(); nextBid(); },
   ok() { useCard(); },
   // ── 房地產管理 ──
@@ -480,8 +483,8 @@ function addHouse(p, t) {
   questHit(p, 'build');
 }
 const RAISE = ['take', 'borrow', 'down', 'pawn', 'drop'];
-const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'swap', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'], bid: ['bid', 'nobid'] };
-const INT_ARGS = new Set(['use', 'offer', 'swap', 'bid', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
+const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'swap', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'], bid: ['bid', 'nobid'], shop: ['shop', 'pass'] };
+const INT_ARGS = new Set(['use', 'offer', 'swap', 'bid', 'shop', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
 // 唯一的操作入口：不是輪到的人、不是這一步能做的事，一律不理
 function act(seat, a, t) {
   if (a === 'auto') { // 交給電腦代玩（t＝1 開、0 關）：不用等輪到自己
@@ -607,8 +610,18 @@ function aiBid(p, t) {
   let k = BIDS.length; while (k && (BIDS[k - 1] > most || p.cash - bidPay(t, k) < keep)) k--;
   return k;
 }
+// 逛商店：買手上沒有、現在就有用的；回傳卡片編號＋1，0＝不買
+function aiShop(p) {
+  const foes = alive().filter(o => o !== p), buy = i => !p.tools.includes(i) && p.cash - TOOLS[i].cost >= reserve(p, 3000);
+  if (iq(p) === 0) { const i = Math.floor(rand() * TOOLS.length); return rand() < .5 && buy(i) ? i + 1 : 0; }
+  if (buy(1) && foes.some(o => ownedBy(o.id).some(t => S.own[t].lv >= (mood(p).mean ? 1 : 3)))) return 2;
+  if (buy(5)) return 6;
+  if (mood(p).mean && buy(4)) return 5;
+  return mood(p).mean && buy(0) ? 1 : 0;
+}
 function aiMove() {
   const p = actor(), x = TILES[p.pos];
+  if (S.step === 'shop') { const n = aiShop(p); return act(p.id, n ? 'shop' : 'pass', n); }
   if (S.step === 'bid') { const k = aiBid(p, S.auction.t); return act(p.id, k ? 'bid' : 'nobid', k); }
   if (S.step === 'offer') {
     if (S.offer.give != null) { const { t, from, price, give } = S.offer, [a, b] = swapGains(from, give, p.id, t); return act(p.id, swapOk(p, b + price, a - price) && !slip(p, .3) ? 'yes' : 'no'); }

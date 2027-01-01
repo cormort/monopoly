@@ -338,7 +338,7 @@ View.onHop = t => beep([420 + t * 13, 0, .05]);
 View.onPet = k => beep([[880, 0], [587, 0], [330, 0]][k], [[1175, .09, .14], [784, .09, .14], [440, .09, .14]][k]);
 View.ready = () => { $('loading').hidden = true; View.buddies(fxOn); View.sync(S, ME); };
 View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
-$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'pause') pause(); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a, +a.dataset.n || undefined); };
+$('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'pause') pause(); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'browse') openSheet('shop'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a, +a.dataset.n || undefined); };
 // 暫停：只有單機或房主能按；大家都不能操作，電腦也停下來，直到按「繼續」
 function pause() { if (NET.role === 'client' || S.phase !== 'play') return; S.paused = !S.paused; changed(); }
 $('pause').onclick = pause;
@@ -361,6 +361,7 @@ function status() {
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
   if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', p.quest ? `任務：${questText(p.quest)}，獎勵${PALS[p.quest.k].gift}。含這回合還有 ${+p.quest.left} 回合。` : S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲 1 顆', 1, 0, 1) + b('roll', '擲 2 顆', 1, 0, 2) + b('roll', '12 面骰', 1, 0, 12)];
   if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
+  if (S.step === 'shop') return ['道具商店', `${news}你有 ${money(p.cash)}，道具卡 ${p.tools.length}／${HAND} 張。`, b('browse', '看看賣什麼', 1) + b('pass', '不買了')];
   if (S.step === 'build') { const o = S.own[p.pos]; return [`${x.name}要${o.lv === MAX_LV - 1 ? '蓋飯店' : '加蓋房子'}嗎？`, `費用 ${money(x.cost)}，過路費 ${money(rentOf(p.pos))} → ${money(rentAt(p.pos, o.lv + 1, fullSet(p.pos), 0))}。`, b('build', '蓋', 1) + b('pass', '先不要')]; }
   if (S.step === 'debt') return [`還差 ${money(S.debt.amt - p.cash)}`, `要付 ${money(S.debt.amt)}。領存款、貸款、典當或賣地都可以，籌到就自動付清。`, b('raise', '處理地產', 1) + b('bank', '去銀行')];
   return [S.step === 'moving' ? '前進中' : '', news, ''];
@@ -446,10 +447,14 @@ function toolPicks(i) {
     () => S.ps.filter(o => o.id !== ME && !o.out && !o.jail).map(o => [o.id, o.name]), () => p.jail ? [] : Array.from({ length: 11 }, (_, k) => [k + 2, `${k + 2} 步，到${TILES[(p.pos + k + 2) % SIZE].name}`])][i]();
 }
 const SHEETS = {
+  shop() {
+    const p = S.ps[ME];
+    return head('道具商店') + `<p>你有 ${money(p.cash)}，道具卡 ${p.tools.length}／${HAND} 張。</p>${TOOLS.map((t, i) => { const n = p.tools.filter(x => x === i).length; return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}${n ? `（已有 ${n} 張）` : ''}</div></div><div></div><div class="ops"><button data-do="shop" data-n="${i + 1}" ${p.cash < t.cost ? 'disabled' : ''}>${money(t.cost)}${p.cash < t.cost ? '（現金不夠）' : ''}</button></div></div>`; }).join('')}<button class="go" data-do="pass" style="width:100%;margin-top:14px">買好了</button></div>`;
+  },
   tool() {
     const p = S.ps[ME], ok = can('use') && !S.used, god = p.god && GODS[p.god.k];
     return head('道具卡') + when() + (S.used && S.turn === ME ? '<p class="note">這回合已經用過一張。</p>' : '') + (god ? `<p>${god.name}跟著你，還有 ${+p.god.left} 回合：${god.t}</p>` : '')
-      + (p.tools.map((i, k) => { const t = TOOLS[i], to = toolPicks(i); return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}</div></div><div></div><div class="ops">${p.tools.indexOf(i) < k ? '<span class="note">同一張，先用上面那張</span>' : !to.length ? '<span class="note">現在沒有可以用的對象</span>' : `${t.need ? `<select data-pick="${i}" aria-label="${t.name}的對象">${to.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select>` : to[0][1] ? `<span class="note">${to[0][1]}</span>` : ''}<button class="go" data-use="${i}" ${ok ? '' : 'disabled'}>使用</button>`}</div></div>`; }).join('') || `<p class="note">還沒有道具卡。停在${TILES[SIDE * 2].name}、抽到卡片或遇到福神都能拿到。</p>`)
+      + (p.tools.map((i, k) => { const t = TOOLS[i], to = toolPicks(i); return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}</div></div><div></div><div class="ops">${p.tools.indexOf(i) < k ? '<span class="note">同一張，先用上面那張</span>' : !to.length ? '<span class="note">現在沒有可以用的對象</span>' : `${t.need ? `<select data-pick="${i}" aria-label="${t.name}的對象">${to.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select>` : to[0][1] ? `<span class="note">${to[0][1]}</span>` : ''}<button class="go" data-use="${i}" ${ok ? '' : 'disabled'}>使用</button>`}</div></div>`; }).join('') || `<p class="note">還沒有道具卡。停在${TILES[SIDE * 2].name}（會送一張，也能買）、抽到卡片或遇到福神都能拿到。</p>`)
       + `<p class="note" style="margin-top:12px">擲骰子前可以用，每回合一張，最多帶 ${HAND} 張。</p></div>`;
   },
   swap(t) {
@@ -484,7 +489,7 @@ const SHEETS = {
   },
   deed(t) {
     const x = TILES[t], o = S.own[t], pal = S.pal && S.pal.t === t ? `<p>${PALS[S.pal.k].name}在這裡等人，經過就接到任務，完成的獎勵是${PALS[S.pal.k].gift}。</p>` : '';
-    if (!x.price) return head(x.name) + pal + `<p>${{ go: `經過或停在這裡領 ${money(GO_PAY)}，同時結算存款和貸款利息。`, jail: '路過沒事。被關時要擲出同點、付保釋金或用交保卡才能離開。', rest: '停在這裡可以拿一張道具卡。', arrest: '停在這裡會被送進看守所。', tax: `停在這裡要繳 ${money(TAX)}。`, luck: '停在這裡抽一張機會卡。', fate: '停在這裡抽一張命運卡。' }[x.k]}</p></div>`;
+    if (!x.price) return head(x.name) + pal + `<p>${{ go: `經過或停在這裡領 ${money(GO_PAY)}，同時結算存款和貸款利息。`, jail: '路過沒事。被關時要擲出同點、付保釋金或用交保卡才能離開。', rest: '停在這裡送一張道具卡，還可以花錢再挑幾張。', arrest: '停在這裡會被送進看守所。', tax: `停在這裡要繳 ${money(TAX)}。`, luck: '停在這裡抽一張機會卡。', fate: '停在這裡抽一張命運卡。' }[x.k]}</p></div>`;
     const full = !!o && !!x.g && fullSet(t), n = o ? ownedBy(o.by).filter(y => TILES[y].k === 'stop').length : 0;
     const rows = x.k === 'stop' ? [1, 2, 3].map(k => [`擁有 ${k} 個車站`, rentAt(t, 0, 0, k), o && n === k]) : LV_NAME.map((nm, lv) => [nm, rentAt(t, lv, full, 0), o && o.lv === lv]);
     return head(x.name, gcol(t)) + pal + (x.sight ? `<p>景點：${x.sight}</p>` : '') + `<p>${x.g ? `${GROUPS[x.g]}・` : ''}地價 ${money(x.price)}${x.cost ? `・蓋一棟 ${money(x.cost)}` : ''}</p><p>${o ? `地主：${esc(S.ps[o.by].name)}${full ? '（集滿同色，過路費多五成）' : ''}${o.pawn ? '（典當中，不收過路費）' : ''}` : '還沒有人買'}</p>
@@ -501,6 +506,7 @@ function chart() {
 const logHtml = l => l.map(e => `<p style="${PLAYER[e.by] ? `--o:${PLAYER[e.by]}` : ''}">${esc(e.text)}</p>`).join('');
 function renderSheet() {
   if (!sheet) return;
+  if (sheet.kind === 'shop' && !can('shop')) return closeSheet();
   const html = SHEETS[sheet.kind](sheet.t);
   if (html === sheetHtml) return; // 沒變就不重畫，拉到一半的金額和焦點才不會跳掉
   const top = sheetEl.querySelector('.db')?.scrollTop || 0;
