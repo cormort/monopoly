@@ -63,6 +63,7 @@ const SAVE_MAX = 1000; // 每次利息上限；不設的話複利會滾到沒人
 const SAVE_RATE = 0.05, LOAN_RATE = 0.1, LOAN_MAX = 8000;
 const PAWN = 0.5, REDEEM = 0.55, RESALE = 0.7; // 典當拿回、贖回要付、賣給銀行拿回，都是地價的幾倍
 const OFFER_X = [1, 1.5, 2]; // 向別人收購時的出價倍數
+const SWAP_CASH = [0, 500, 1000, 2000, -500, -1000, -2000]; // 交換土地時提出的人補給對方多少，負的是要對方補
 const PASS_MIN = 1000; // 免付過路費卡在過路費滿這個數字時自動使用
 const BOOK = { salary: '起點獎金', rentIn: '收過路費', rentOut: '付過路費', estate: '買地蓋屋', sale: '賣地典當', interest: '利息', card: '機會命運', tax: '稅金保釋金' };
 // 卡片：cash 向銀行收付、each 跟每位玩家收付、go 前進到某格、trip 前往地圖的目的地、back 後退、fix 每棟房子的修繕費、near 最近的車站、
@@ -445,18 +446,31 @@ const ACTS = {
     S.offered = true; S.offer = { t, from: p.id, to: o.by, price: landWorth(t) * x }; S.step = 'offer';
     say(`${p.name} 想用 ${money(S.offer.price)} 跟 ${S.ps[o.by].name} 買${TILES[t].name}。`, p.id);
   },
+  // 用自己的地換別人的地，房子跟著走，可以補錢：n＝自己的格子＋100×對方的格子＋10000×補錢的編號。和出價收購共用每回合一次
+  swap(p, n) {
+    const give = n % 100, t = Math.floor(n / 100) % 100, cash = SWAP_CASH[Math.floor(n / 10000)], o = S.own[t], own = S.own[give], q = o && S.ps[o.by];
+    if (S.offered || cash == null || !own || own.by !== p.id || own.pawn || !o || o.by === p.id || o.pawn || hasGod(p, 'bad') || hasGod(q, 'bad') || p.cash < cash || q.cash < -cash) return;
+    S.offered = true; S.offer = { t, from: p.id, to: o.by, price: cash, give }; S.step = 'offer';
+    say(`${p.name} 想用${swapText(S.offer)}，換 ${q.name} 的${TILES[t].name}。`, p.id);
+  },
   yes(p) {
-    const { t, from, price } = S.offer, b = S.ps[from];
+    const { t, from, price, give } = S.offer, b = S.ps[from];
+    if (give != null) {
+      gain(b, -price, 'estate', '交換土地'); gain(p, price, 'estate', '交換土地'); S.own[t].by = from; S.own[give].by = p.id; S.offer = null; S.step = 'roll';
+      say(`交換成功！${b.name} 換到${TILES[t].name}，${p.name} 換到${TILES[give].name}。`, from);
+      return [t, give].filter(fullSet).forEach(x => say(`${S.ps[S.own[x].by].name} 集滿${GROUPS[TILES[x].g]}，過路費多五成！`, S.own[x].by));
+    }
     gain(b, -price, 'estate', `買${TILES[t].name}`); gain(p, price, 'sale', `賣${TILES[t].name}`); S.own[t].by = from; S.offer = null; S.step = 'roll'; questHit(b, 'buy');
     say(`成交！${TILES[t].name}換 ${b.name} 當地主${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費多五成` : ''}。`, from);
   },
-  no(p) { S.refused[S.offer.t] = S.round; say(`${p.name} 不賣${TILES[S.offer.t].name}。`, p.id); S.offer = null; S.step = 'roll'; },
+  no(p) { const o = S.offer; S.refused[o.give != null ? `${o.give}/${o.t}` : o.t] = S.round; say(`${p.name} 不${o.give != null ? '換' : '賣'}${TILES[o.t].name}。`, p.id); S.offer = null; S.step = 'roll'; },
   // ── 現金管理 ──
   save(p, n) { if (!(n > 0) || n > p.cash) return; note(p, -n, '存錢'); p.save += n; say(`${p.name} 存了 ${money(n)}。`, p.id); },
   take(p, n) { if (!(n > 0) || n > p.save) return; p.save -= n; note(p, n, '領存款'); say(`${p.name} 領出 ${money(n)}。`, p.id); },
   borrow(p, n) { if (!(n > 0) || n > credit(p)) return; p.loan += n; note(p, n, '貸款'); say(`${p.name} 向銀行借了 ${money(n)}。`, p.id); },
   repay(p, n) { if (!(n > 0) || n > p.cash || n > p.loan) return; p.loan -= n; note(p, -n, '還貸款'); say(`${p.name} 還了 ${money(n)} 貸款。`, p.id); },
 };
+const swapText = o => TILES[o.give].name + (o.price > 0 ? `加 ${money(o.price)}` : o.price < 0 ? `（要對方補 ${money(-o.price)}）` : '');
 const isMine = (p, t) => !!S.own[t] && S.own[t].by === p.id;
 function addHouse(p, t) {
   const x = TILES[t], o = S.own[t];
@@ -466,8 +480,8 @@ function addHouse(p, t) {
   questHit(p, 'build');
 }
 const RAISE = ['take', 'borrow', 'down', 'pawn', 'drop'];
-const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'], bid: ['bid', 'nobid'] };
-const INT_ARGS = new Set(['use', 'offer', 'bid', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
+const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'swap', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'], bid: ['bid', 'nobid'] };
+const INT_ARGS = new Set(['use', 'offer', 'swap', 'bid', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
 // 唯一的操作入口：不是輪到的人、不是這一步能做的事，一律不理
 function act(seat, a, t) {
   if (a === 'auto') { // 交給電腦代玩（t＝1 開、0 關）：不用等輪到自己
@@ -496,6 +510,30 @@ function reserve(p, n) {
   if (iq(p) === 2) { let worst = 0; for (let k = 1; k <= 12; k++) { const t = (p.pos + k) % SIZE, o = S.own[t]; if (o && o.by !== p.id) worst = Math.max(worst, rentOf(t)); } n = Math.min(n, Math.max(200, worst)); }
   return n * mood(p).buf;
 }
+// 名下的地對電腦來說值多少：集滿的算兩倍，差一塊的多一點
+const estate = i => { const stops = ownedBy(i).filter(t => TILES[t].k === 'stop').length; return ownedBy(i).reduce((s, t) => s + landWorth(t) * (!TILES[t].g ? 1 + .15 * stops : fullSet(t) ? 2 : holds(i, t) === groupOf(t).length - 1 ? 1.25 : 1), 0); };
+// a 用 x 換 b 的 y，兩邊的地各多值多少（只是試算，馬上換回來）
+function swapGains(a, x, b, y) {
+  const was = [estate(a), estate(b)]; S.own[x].by = b; S.own[y].by = a;
+  const now = [estate(a), estate(b)]; S.own[x].by = a; S.own[y].by = b;
+  return [now[0] - was[0], now[1] - was[1]];
+}
+// 自己要有賺，對方賺很多時自己也要分到一些；聰明的要求更多，生意人好商量
+const swapOk = (p, mine, theirs) => mine > 0 && mine >= theirs * (mood(p).deal ? .2 : iq(p) === 2 ? .6 : .35);
+// 找一筆能讓自己集滿、對方也會答應的交換
+function aiSwap(p) {
+  if (S.offered || hasGod(p, 'bad') || iq(p) === 0) return false;
+  const mine = ownedBy(p.id).filter(t => !S.own[t].pawn && !fullSet(t)); let best = null, top = 500;
+  for (const y of Object.keys(S.own).map(Number)) {
+    const o = S.ps[S.own[y].by]; if (o === p || S.own[y].pawn || !TILES[y].g || hasGod(o, 'bad') || holds(p.id, y) !== groupOf(y).length - 1) continue;
+    for (const x of mine) {
+      if (TILES[x].g === TILES[y].g || S.round - S.refused[`${x}/${y}`] < 5) continue;
+      const [a, b] = swapGains(p.id, x, o.id, y);
+      SWAP_CASH.forEach((c, k) => { if (a - c > top && (c <= 0 || p.cash - c >= reserve(p, 1500)) && o.cash >= -c && swapOk(p, a - c, b + c) && swapOk(o, b + c, a - c)) { top = a - c; best = x + 100 * y + 10000 * k; } });
+    }
+  }
+  return best != null && act(p.id, 'swap', best);
+}
 // 擲骰前先管帳：每次只做一件事，條件都有留緩衝，不會存了又領、借了又還
 function aiManage(p) {
   const mine = ownedBy(p.id), land = iq(p) < 2 && vacant() > 6, keep = land ? 10000 : vacant() > 4 ? 6000 : 3500;
@@ -505,6 +543,7 @@ function aiManage(p) {
   if (back != null) return act(p.id, 'redeem', back);
   const up = S.built || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && fullSet(t) && canBuild(t) && p.cash - TILES[t].cost > reserve(p, 2000)).sort((a, b) => S.own[a].lv - S.own[b].lv || TILES[b].price - TILES[a].price)[0];
   if (up != null) return act(p.id, 'up', up);
+  if (aiSwap(p)) return true;
   // 只差一塊就集滿（生意人，和玩到剩一人的聰明電腦，差兩塊就開始收）：先出 1.5 倍，被拒絕過就加到 2 倍
   const bid = t => (S.refused[t] ? 2 : 1);
   const want = S.offered || hasGod(p, 'bad') ? null : mine.filter(t => TILES[t].g && holds(p.id, t) >= groupOf(t).length - (mood(p).deal || iq(p) === 2 && !S.limit ? 2 : 1) && !fullSet(t)).map(t => groupOf(t).find(x => !isMine(p, x) && S.own[x]) ?? -1)
@@ -572,6 +611,7 @@ function aiMove() {
   const p = actor(), x = TILES[p.pos];
   if (S.step === 'bid') { const k = aiBid(p, S.auction.t); return act(p.id, k ? 'bid' : 'nobid', k); }
   if (S.step === 'offer') {
+    if (S.offer.give != null) { const { t, from, price, give } = S.offer, [a, b] = swapGains(from, give, p.id, t); return act(p.id, swapOk(p, b + price, a - price) && !slip(p, .3) ? 'yes' : 'no'); }
     const { t, from, price } = S.offer, x2 = price / landWorth(t), poor = p.cash + p.save < 1500;
     // 賣了會讓對方集滿的，要出到兩倍才考慮；自己快集滿的不賣
     return act(p.id, TILES[t].g && holds(p.id, t) > 1 && !poor ? 'no' : iq(p) === 2 && !poor && TILES[t].g && holds(from, t) === groupOf(t).length - 1 ? 'no' : x2 >= (TILES[t].g && holds(from, t) === groupOf(t).length - 1 ? 2 : mood(p).deal ? 1 : 1.5) || (poor && x2 >= 1.5) ? 'yes' : 'no');

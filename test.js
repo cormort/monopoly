@@ -172,6 +172,15 @@ E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (l
   s = start(3); s.ps[0].cash = 100; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'bid', '錢不夠買也拍賣'); E.act(1, 'bid', 5); E.act(2, 'nobid'); assert.equal(s.ps[1].cash, 14020);
   s = start(3); s.ps[0].god = { k: 'bad', left: 4 }; s.ps[1].quest = { k: 0, q: 'buy', left: 4 }; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'bid'); E.act(1, 'bid', 1); E.act(2, 'nobid'); assert.equal(s.ps[1].quest, null); assert.equal(s.ps[1].cash, 15000 - 350 + 1500);
   auction(3); s.ps[1].human = false; assert(E.needsTick(), '出價時斷線由電腦接手'); E.tick(); assert.equal(s.auction.left[0], 2); E.tick(true); assert.equal(s.step, 'next'); dice(); }
+// 交換土地：輪到對方決定；房子跟著走、補的錢對得上；無效的提議不理，也不算用掉這回合的機會
+{ const swap = (x, y, k = 0) => x + 100 * y + 10000 * k, set = () => { s = start(); s.own[3] = { by: 0, lv: 2, pawn: false }; s.own[6] = { by: 1, lv: 0, pawn: false }; return s; };
+  set(); E.act(0, 'swap', swap(3, 6, 1)); assert.equal(s.step, 'offer'); assert(!E.act(0, 'yes')); assert(!E.act(2, 'yes')); E.act(1, 'yes'); assert.deepEqual([s.own[3], s.own[6]], [{ by: 1, lv: 2, pawn: false }, { by: 0, lv: 0, pawn: false }]); assert.deepEqual(s.ps.map(p => p.cash), [14500, 15500, 15000]); assert.equal(s.step, 'roll'); assert.equal(s.turn, 0);
+  E.act(0, 'swap', swap(6, 3)); assert.equal(s.step, 'roll', '一回合一次');
+  set(); E.act(0, 'swap', swap(3, 6, 6)); E.act(1, 'yes'); assert.deepEqual(s.ps.map(p => p.cash), [17000, 13000, 15000]);
+  set(); E.act(0, 'swap', swap(3, 6)); E.act(1, 'no'); assert.deepEqual([s.own[3].by, s.own[6].by, s.step], [0, 1, 'roll']);
+  for (const [n, f] of [[swap(6, 3)], [swap(3, 3)], [swap(3, 9)], [swap(3, 6, 7)], [-1], [null], [1e9], [swap(3, 6), () => { s.own[3].pawn = true; }], [swap(3, 6), () => { s.own[6].pawn = true; }], [swap(3, 6, 1), () => { s.ps[0].cash = 400; }], [swap(3, 6, 4), () => { s.ps[1].cash = 400; }], [swap(3, 6), () => { s.ps[0].god = { k: 'bad', left: 4 }; }], [swap(3, 6), () => { s.ps[1].god = { k: 'bad', left: 4 }; }]]) { set(); if (f) f(); E.act(0, 'swap', n); assert.equal(s.step, 'roll', String(n)); assert(!s.offered); }
+  // 兩邊各差一塊：電腦會主動提出，對方電腦也會答應，兩邊都集滿
+  s = start(2, false); s.ps.forEach(p => Object.assign(p, { cash: 5000, iq: 1 })); [[1, 0], [3, 0], [4, 1], [6, 1], [8, 1], [9, 0]].forEach(([t, by]) => { s.own[t] = { by, lv: 0, pawn: false }; }); E.rand = () => .5; E.tick(); assert.equal(s.step, 'offer'); E.tick(); assert.deepEqual([1, 3, 4, 6, 8, 9].map(t => s.own[t].by), [0, 0, 0, 1, 1, 1]); dice(); }
 // 小夥伴的任務：經過就接到，一次一個；完成有獎勵，4 回合沒完成就取消，不罰錢
 { const quest = (q, k = 0, more = {}) => { s = start(); s.ps[0].quest = { k, q, left: 4, ...more }; return s.ps[0]; }; let p;
   s = start(); s.pal = { k: 1, t: 2, left: 3 }; dice(1, 2); E.act(0, 'roll'); p = s.ps[0]; assert(p.quest && p.quest.k === 1 && p.quest.left === 4); assert.equal(s.pal, null); assert.equal(s.errand.done, false);

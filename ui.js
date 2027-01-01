@@ -353,7 +353,8 @@ function status() {
   if (away()) return ['等玩家連回來', '所有手機都斷線了，遊戲先暫停。重新打開手機上的遊戲就會繼續。', ''];
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
   const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '', back = bot ? b('manual', '換我自己玩') : '';
-  if (S.step === 'offer') { const o = S.offer, q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, back]; }
+  if (S.step === 'offer') { const o = S.offer; if (o.give != null) { const g = TILES[o.give], left = TILES[o.t], q = `${esc(S.ps[o.from].name)}想用${swapText(o)}，換${mine ? '你' : ` ${esc(S.ps[o.to].name)} `}的${left.name}`, n = (who, t, plus) => TILES[t].g ? `${GROUPS[TILES[t].g]} ${holds(who, t) + plus}／${groupOf(t).length}` : '車站多一個', same = g.g && g.g === left.g ? 0 : 1; return mine ? ['有人想跟你換地', `${q}。${g.name}值 ${money(landWorth(o.give))}，${left.name}值 ${money(landWorth(o.t))}。換完你有${n(ME, o.give, same)}，對方有${n(o.from, o.t, same)}。`, b('yes', '換', 1) + b('no', '不換')] : ['等地主決定', `${q}。`, back]; }
+    const q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, back]; }
   if (S.step === 'bid') { const t = S.auction.t, y = TILES[t], all = y.g ? groupOf(t).length : 0; return mine ? [`拍賣${y.name}`, `地價 ${money(y.price)}，你有 ${money(S.ps[ME].cash)}。${all ? `${GROUPS[y.g]}你有 ${holds(ME, t)}／${all} 塊。` : ''}每人暗中出一次價，最高的買走。`, BIDS.map((_, i) => b('bid', money(bidPay(t, i + 1)), 1, S.ps[ME].cash < bidPay(t, i + 1), i + 1)).join('') + b('nobid', '不出價')] : [`拍賣${y.name}`, `等 ${esc(actor().name)} 出價。大家的價錢最後一起公開。`, back]; }
   if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : back];
   if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${!p.human && p.mood && MOODS[p.mood] ? n.replace('（電腦）', `（電腦・${MOODS[p.mood].name}）`) : n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
@@ -406,12 +407,15 @@ sheetEl.onclick = e => {
   if (b.dataset.tile != null) return openSheet('deed', +b.dataset.tile);
   if (b.dataset.op) { bankOp = b.dataset.op; bankAmt = null; return renderSheet(); }
   if (b.dataset.bank) { const n = Math.round(bankAmt); bankAmt = null; return send(bankOp, n); }
+  if (b.dataset.swap) { const v = id => +sheetEl.querySelector(id).value, n = v('#swap-give') + 100 * +b.dataset.swap + 10000 * v('#swap-cash'); closeSheet(); return send('swap', n); }
+  if (b.dataset.to != null) return openSheet('swap', +b.dataset.to);
   if (b.dataset.use) { const i = +b.dataset.use, pick = sheetEl.querySelector(`[data-pick="${i}"]`), n = i + 10 * (pick ? +pick.value : 0); closeSheet(); return send('use', n); }
   if (b.dataset.do) send(b.dataset.do, +b.dataset.n);
 };
 sheetEl.oninput = e => { if (e.target.id !== 'amt') return; const m = +e.target.max; bankAmt = Math.min(m, +e.target.value); $('amt-n').textContent = money(bankAmt); $('amt-go').disabled = !bankAmt; };
 const can = a => S.phase === 'play' && !S.paused && actor().id === ME && !autoOn() && (ALLOWED[S.step] || []).includes(a);
 const gcol = t => TILES[t].g ? `var(--${TILES[t].g})` : '#6fa5aa';
+const swapLots = () => ownedBy(ME).filter(t => !S.own[t].pawn);
 // 這塊地現在能做的事；做不到的說明原因，不要只給灰色按鈕
 function lotOps(t) {
   const o = S.own[t], x = TILES[t], p = S.ps[ME], b = (a, n, txt, off, why) => `<button data-do="${a}" data-n="${n}" ${off ? `disabled title="${why || ''}"` : ''}>${txt}${off && why ? `（${why}）` : ''}</button>`;
@@ -420,7 +424,7 @@ function lotOps(t) {
     if (!can('offer')) return '';
     if (hasGod(p, 'bad')) return '<span class="note">被衰神纏著，不能買地</span>';
     if (o.pawn) return '<span class="note">典當中，不能收購</span>'; if (S.offered) return '<span class="note">這回合已經出過價</span>';
-    return OFFER_X.map((m, k) => b('offer', t + 100 * k, `出價 ${money(landWorth(t) * m)}`, p.cash < landWorth(t) * m, '現金不夠')).join('');
+    return OFFER_X.map((m, k) => b('offer', t + 100 * k, `出價 ${money(landWorth(t) * m)}`, p.cash < landWorth(t) * m, '現金不夠')).join('') + (swapLots().length && !hasGod(S.ps[o.by], 'bad') ? `<button data-to="${t}">用我的地交換</button>` : '');
   }
   const r = [];
   if (can('up') && canBuild(t) && fullSet(t)) r.push(b('up', t, `加蓋 ${money(x.cost)}`, S.built || p.cash < x.cost, S.built ? '這回合蓋過了' : '現金不夠'));
@@ -447,6 +451,15 @@ const SHEETS = {
     return head('道具卡') + when() + (S.used && S.turn === ME ? '<p class="note">這回合已經用過一張。</p>' : '') + (god ? `<p>${god.name}跟著你，還有 ${+p.god.left} 回合：${god.t}</p>` : '')
       + (p.tools.map((i, k) => { const t = TOOLS[i], to = toolPicks(i); return `<div class="lot" style="--g:var(--hot)"><div><span class="name">${t.name}</span><div class="note">${t.t}</div></div><div></div><div class="ops">${p.tools.indexOf(i) < k ? '<span class="note">同一張，先用上面那張</span>' : !to.length ? '<span class="note">現在沒有可以用的對象</span>' : `${t.need ? `<select data-pick="${i}" aria-label="${t.name}的對象">${to.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select>` : to[0][1] ? `<span class="note">${to[0][1]}</span>` : ''}<button class="go" data-use="${i}" ${ok ? '' : 'disabled'}>使用</button>`}</div></div>`; }).join('') || `<p class="note">還沒有道具卡。停在${TILES[SIDE * 2].name}、抽到卡片或遇到福神都能拿到。</p>`)
       + `<p class="note" style="margin-top:12px">擲骰子前可以用，每回合一張，最多帶 ${HAND} 張。</p></div>`;
+  },
+  swap(t) {
+    const o = S.own[t], ok = can('swap') && !S.offered && o && o.by !== ME && !o.pawn, foe = o && S.ps[o.by], set = (who, x) => TILES[x].g ? `${GROUPS[TILES[x].g]} ${holds(who, x)}／${groupOf(x).length}` : '車站', lots = swapLots();
+    if (!ok || !lots.length) return head('交換土地') + when() + '<p class="note">現在不能交換這塊地。</p></div>';
+    const cash = SWAP_CASH.map((c, k) => [c, k]).filter(([c]) => S.ps[ME].cash >= c && foe.cash >= -c).sort((a, b) => b[0] - a[0]);
+    return head('交換土地') + `<p>想要 ${esc(foe.name)} 的${TILES[t].name}，值 ${money(landWorth(t))}。你目前有${set(ME, t)}。</p>
+      <label class="lab" for="swap-give">拿哪塊地去換（房子一起給）</label><select id="swap-give" style="width:100%">${lots.map(x => `<option value="${x}">${TILES[x].name}，值 ${money(landWorth(x))}（你有${set(ME, x)}，對方 ${TILES[x].g ? holds(foe.id, x) : 0} 塊）</option>`).join('')}</select>
+      <label class="lab" for="swap-cash" style="margin-top:10px">補多少錢</label><select id="swap-cash" style="width:100%">${cash.map(([c, k]) => `<option value="${k}" ${c ? '' : 'selected'}>${c > 0 ? `我補 ${money(c)}` : c ? `對方補我 ${money(-c)}` : '不用補錢'}</option>`).join('')}</select>
+      <button class="go" data-swap="${t}" style="width:100%;margin-top:14px">問對方要不要換</button><p class="note" style="margin-top:8px">出價收購和交換，每回合合計一次。</p></div>`;
   },
   land() {
     const mine = ownedBy(ME), others = Object.keys(S.own).map(Number).filter(t => S.own[t].by !== ME), free = TILES.map((x, i) => i).filter(i => TILES[i].price && !S.own[i]);
