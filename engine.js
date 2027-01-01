@@ -99,7 +99,7 @@ const CARDS = {
 // 道具卡：擲骰前用，每回合一張，最多拿 5 張。need＝要指定什麼，cost＝在商店賣多少
 const TOOLS = [
   { name: '路障卡', cost: 500, t: '放在任一格，第一個經過的人會被攔下來。', need: 'tile' },
-  { name: '怪獸卡', cost: 1500, t: '拆掉別人一塊地上的兩棟房子。', need: 'house' },
+  { name: '怪獸卡', cost: 1500, t: '拆掉別人一塊地上的一棟房子，飯店會變回 3 棟。', need: 'house' },
   { name: '購地卡', cost: 1200, t: '站在別人的地上時，照現在的價值強制買下來。', need: '' },
   { name: '均富卡', cost: 2000, t: '所有玩家的現金加起來平分。存款不算。', need: '' },
   { name: '陷害卡', cost: 1000, t: '指定一位玩家進看守所。', need: 'player' },
@@ -400,7 +400,7 @@ const ACTS = {
     S.used = true; p.tools.splice(at, 1); questHit(p, 'tool');
     effect(i, p.id, [x, x, p.pos, -1, JAIL, (p.pos + x) % SIZE][i], i === 4 ? x : -1);
     if (i === 0) { S.blocks[x] = true; say(`${p.name} 在${TILES[x].name}放了路障。`, p.id); }
-    if (i === 1) { o.lv = Math.max(0, o.lv - 2); say(`${p.name} 派怪獸踩爛了 ${S.ps[o.by].name} 在${TILES[x].name}的房子。`, p.id); }
+    if (i === 1) { o.lv--; say(`${p.name} 派怪獸踩爛了 ${S.ps[o.by].name} 在${TILES[x].name}的一棟房子。`, p.id); }
     if (i === 2) { const was = S.ps[here.by], cost = landWorth(p.pos); gain(p, -cost, 'estate', `買${TILES[p.pos].name}`); gain(was, cost, 'sale', `賣${TILES[p.pos].name}`); here.by = p.id; questHit(p, 'buy'); say(`${p.name} 用購地卡，花 ${money(cost)} 買下 ${was.name} 的${TILES[p.pos].name}。`, p.id); }
     if (i === 3) { const all = alive(), each = Math.floor(all.reduce((s, q) => s + q.cash, 0) / all.length); all.forEach(q => gain(q, each - q.cash, 'card', '均富卡')); say(`${p.name} 用均富卡，每個人的現金都變成 ${money(each)}。`, p.id); }
     if (i === 4) { Object.assign(S.ps[x], { pos: JAIL, jail: 1 }); say(`${p.name} 陷害 ${S.ps[x].name}，把人送進看守所。`, p.id); }

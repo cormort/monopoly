@@ -56,7 +56,7 @@ s = start(); s.own[39] = { by: 1, lv: 4 }; Object.assign(s.ps[0], { pos: 36, pas
 // 道具卡：沒有的卡、亂填的對象都不理；一回合一張
 s = start(); E.act(0, 'use', 0 + 50); assert(!s.blocks[5]); s.ps[0].tools = [0, 1, 2, 3, 4, 5]; s.own[3] = { by: 1, lv: 3 };
 for (const n of [null, -1, NaN, 999990, 0 + 10 * 40, 1 + 10 * 5, 2, 4, 4 + 90, 5, 5 + 130]) E.act(0, 'use', n); assert.equal(s.ps[0].tools.length, 6, '無效的用法不會把卡用掉');
-E.act(0, 'use', 0 + 10 * 2); assert(s.blocks[2]); E.act(0, 'use', 1 + 10 * 3); assert.equal(s.own[3].lv, 3, '一回合一張'); s.used = false; E.act(0, 'use', 1 + 10 * 3); assert.equal(s.own[3].lv, 1);
+E.act(0, 'use', 0 + 10 * 2); assert(s.blocks[2]); E.act(0, 'use', 1 + 10 * 3); assert.equal(s.own[3].lv, 3, '一回合一張'); s.used = false; E.act(0, 'use', 1 + 10 * 3); assert.equal(s.own[3].lv, 2, '怪獸只拆一棟');
 s.used = false; E.act(0, 'use', 4 + 10); assert.equal(s.ps[1].pos, 10); s.used = false; s.ps[2].cash = 0; E.act(0, 'use', 3); assert.equal(s.ps[2].cash, 10000);
 dice(2, 3); E.act(0, 'roll'); assert.equal(s.ps[0].pos, 2, '被路障攔下'); assert.equal(s.steps, 2); assert(!s.blocks[2]);
 s = start(); s.ps[0].tools = [2]; s.ps[0].pos = 3; s.own[3] = { by: 1, lv: 1 }; E.act(0, 'use', 2); assert.equal(s.own[3].by, 0); assert.equal(s.ps[0].cash, 13950); assert.equal(s.ps[1].cash, 16050);

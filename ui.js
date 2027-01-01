@@ -377,7 +377,7 @@ askEl.onclick = e => { const go = e.target.id === 'ask-yes'; if (!go && e.target
 // 用卡片的特效：中間亮出卡片，棋盤上的動作交給 scene.js
 const FX = [ // 名稱、顏色、圖案、說明、音效
   ['路障卡', '#e06a00', '<path d="M8 24h48v14H8z" fill="#fff"/><path d="M12 38 22 24h9L21 38zM31 38l10-14h9L40 38z"/><path d="M16 38v14M48 38v14" stroke="#fff" stroke-width="5"/>', f => `擋在${TILES[f.t].name}`, [[220, .75, .12], [110, .85, .25]]],
-  ['怪獸卡', '#2f8f3e', '<path d="M14 26 10 8l13 9h18L54 8l-4 18v16q0 12-12 12H26q-12 0-12-12z" fill="#fff"/><circle cx="25" cy="30" r="4"/><circle cx="39" cy="30" r="4"/><path d="M21 42h22l-4 6-4-4-3 4-3-4-4 4z"/>', f => `踩爛${TILES[f.t].name}的房子`, [[70, .8, .3], [60, 1.3, .35]]],
+  ['怪獸卡', '#2f8f3e', '<path d="M14 26 10 8l13 9h18L54 8l-4 18v16q0 12-12 12H26q-12 0-12-12z" fill="#fff"/><circle cx="25" cy="30" r="4"/><circle cx="39" cy="30" r="4"/><path d="M21 42h22l-4 6-4-4-3 4-3-4-4 4z"/>', f => `踩爛${TILES[f.t].name}的一棟房子`, [[70, .8, .3], [60, 1.3, .35]]],
   ['購地卡', '#1f62d6', '<path d="M12 8h34l8 8v40H12z" fill="#fff"/><path d="M20 20h20M20 29h24M20 38h12" stroke="currentColor" stroke-width="4"/><circle cx="43" cy="45" r="8"/>', f => `強制買下${TILES[f.t].name}`, [[523, .7], [784, .85, .2]]],
   ['均富卡', '#b07a00', '<path d="M32 10v42M14 18h36M22 54h20" stroke="#fff" stroke-width="5"/><path d="M4 36 14 18l10 18a10 8 0 0 1-20 0zM40 36l10-18 10 18a10 8 0 0 1-20 0z" fill="#fff"/>', () => '所有人的現金平分', [[988, .7], [1175, .8], [1319, .9], [1568, 1, .2]]],
   ['陷害卡', '#a01830', '<rect x="10" y="10" width="44" height="44" rx="5" fill="#fff"/><path d="M20 10v44M32 10v44M44 10v44" stroke="currentColor" stroke-width="5"/>', f => `${S.ps[f.to].name}進看守所`, [[740, .6, .16], [554, .8, .16], [740, 1, .16], [554, 1.2, .16]]],
