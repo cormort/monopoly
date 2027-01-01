@@ -186,7 +186,12 @@ E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (l
   assert.equal(s.step, 'shop'); assert.equal(p.tools.length, 1); assert(!E.act(1, 'shop', 1)); for (const n of [0, 7, -1, null]) E.act(0, 'shop', n); assert.equal(p.cash, 5000);
   E.act(0, 'shop', 2); assert.equal(p.cash, 3500); assert.equal(p.tools[1], 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 4); E.act(0, 'shop', 4); assert.equal(p.cash, 1500, '錢不夠不能買'); E.act(0, 'pass'); assert.equal(s.step, 'next'); assert.equal(s.auction, undefined, '離開商店不會開拍賣');
   p = shop(5000, [0, 0, 0]); E.act(0, 'shop', 1); assert.equal(p.tools.length, 5); assert.equal(s.step, 'next', '拿滿就離開'); shop(5000, [0, 0, 0, 0]); assert.equal(s.step, 'next'); shop(499); assert.equal(s.step, 'next');
-  p = shop(1000); E.act(0, 'shop', 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 1); assert.equal(s.step, 'next'); assert.equal(p.cash, 0); }
+  p = shop(1000); E.act(0, 'shop', 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 1); assert.equal(s.step, 'next'); assert.equal(p.cash, 0);
+  // 只是經過：不送卡，逛完接著處理落點；經過前方其他格不會開店
+  const by = (cash, tools = []) => { s = start(); Object.assign(s.ps[0], { pos: 18, cash, tools }); s.own[21] = { by: 1, lv: 0, pawn: false }; dice(1, 2); E.act(0, 'roll'); E.tick(); return s.ps[0]; };
+  p = by(5000); assert.equal(s.step, 'shop'); assert.deepEqual([p.pos, p.tools.length], [21, 0]); E.act(0, 'shop', 1); assert.equal(s.step, 'next', '經過限買一張'); assert.equal(p.cash, 5000 - 500 - 220); assert.equal(s.ps[1].cash, 15220);
+  p = by(5000, [0, 0, 0, 0, 0]); assert.equal(s.step, 'next', '卡片滿了直接處理落點'); assert.equal(p.cash, 4780);
+  p = by(5000); s.own = {}; E.act(0, 'pass'); assert.equal(s.step, 'buy'); E.act(0, 'pass'); assert.equal(s.step, 'bid', '落點不買照樣拍賣'); s = start(); dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'buy'); }
 // 最後三輪衝刺：過路費、起點和任務獎金加倍，一次最多付的上限不變；剩一人的局沒有衝刺
 { s = start(2); Object.assign(s, { limit: 10, round: 7 }); s.own[3] = { by: 1, lv: 0, pawn: false }; s.own[5] = { by: 1, lv: 0, pawn: false }; s.own[39] = { by: 1, lv: 4, pawn: false }; assert.deepEqual([3, 5].map(E.rentOf), [70, 500]);
   E.rand = () => .5; s.turn = 1; s.step = 'next'; E.tick(); assert.deepEqual([s.round, s.fx.k], [8, 9]); assert.deepEqual([3, 5, 39].map(E.rentOf), [140, 1000, 8000]); const n = s.fx.n; s.turn = 1; s.step = 'next'; E.tick(); assert.deepEqual([s.round, s.fx.n], [9, n], '只宣布一次');

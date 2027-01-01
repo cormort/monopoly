@@ -183,10 +183,11 @@ function passGo(p) {
 }
 function walk(p, n) {
   const d = Math.sign(n); let k = 0;
-  S.step = 'moving';
+  S.step = 'moving'; S.shopping = false;
   while (k < Math.abs(n)) {
     k++; p.pos = (p.pos + d + SIZE) % SIZE;
     if (d > 0 && p.pos === 0) passGo(p);
+    if (TILES[p.pos].k === 'rest') S.shopping = true; // 走完先逛商店，再處理落點
     if (S.god && S.god.t === p.pos) { const k = S.god.k; S.god = null; meetGod(p, k); }
     if (S.pal && S.pal.t === p.pos && !p.quest) meetPal(p);
     if (S.blocks[p.pos]) { delete S.blocks[p.pos]; say(`${p.name} 撞上${TILES[p.pos].name}的路障，停了下來。`, p.id); break; }
@@ -281,6 +282,7 @@ function raiseOnce(p, need) {
 
 function landOn() {
   const p = cur(), t = p.pos, x = TILES[t], o = S.own[t];
+  if (S.shopping) { S.shopping = false; if (x.k === 'rest') getTool(p); S.step = 'shop'; return shopEnd(p); } // 停在上面才送一張
   S.step = 'next'; questHit(p, x.g ? 'group' : CARDS[x.k] ? 'card' : x.k, t);
   if (x.price && hasGod(p, 'bad') && (!o || (o.by === p.id && canBuild(t)))) say(`${p.name} 被衰神纏著，${o ? '蓋不了房子' : '買不了地'}。`, p.id), o || startAuction();
   else if (x.price && !o) {
@@ -292,7 +294,6 @@ function landOn() {
   else if (x.price) charge(rentOf(t), o.by, `走到 ${S.ps[o.by].name} 的${x.name}`, 'rentOut', `${x.name}過路費`);
   else if (x.k === 'tax') charge(TAX, -1, '要繳稅', 'tax', '繳稅');
   else if (x.k === 'arrest') toJail(p, '被逮捕');
-  else if (x.k === 'rest') { getTool(p); S.step = 'shop'; shopEnd(p); } // 送一張，再開商店
   else if (CARDS[x.k]) {
     const d = S.deck[x.k]; // 整疊抽完才重洗，不會一直抽到同一張
     if (!d.length) d.push(...CARDS[x.k].map((_, i) => [rand(), i]).sort((a, b) => a[0] - b[0]).map(e => e[1]));
@@ -321,7 +322,7 @@ function nextBid() {
   say(`${p.name} 用 ${money(n)} 標到${TILES[t].name}${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費多五成` : ''}。`, p.id); questHit(p, 'buy');
 }
 // 卡片拿滿或哪張都買不起，就不用再逛了
-const shopEnd = p => { if (p.tools.length >= HAND || TOOLS.every(t => p.cash < t.cost)) S.step = 'next'; };
+const shopEnd = p => { if (p.tools.length >= HAND || TOOLS.every(t => p.cash < t.cost)) landOn(); };
 function useCard() {
   const p = cur(), c = CARDS[S.card.deck][S.card.i], others = alive().filter(o => o !== p), mine = ownedBy(p.id).sort((a, b) => landWorth(b) - landWorth(a)), tag = cardText(S.card.deck, S.card.i).split(/[，。：]/)[0]; // 例如「發票中獎」
   S.card = null; S.step = 'next';
@@ -435,9 +436,9 @@ const ACTS = {
     say(`${p.name} 花 ${money(x.price)} 買下${x.name}${fullSet(p.pos) ? `，集滿${GROUPS[x.g]}，過路費多五成` : ''}。`, p.id);
   },
   build(p) { addHouse(p, p.pos); S.step = 'next'; },
-  pass() { if (S.step === 'buy') startAuction(); else S.step = 'next'; },
+  pass() { if (S.step === 'buy') startAuction(); else if (S.step === 'shop') landOn(); else S.step = 'next'; },
   bid(p, k) { if (!BIDS[k - 1] || p.cash < bidPay(S.auction.t, k)) return; S.auction.bids[p.id] = k; S.auction.left.shift(); nextBid(); },
-  shop(p, n) { const t = TOOLS[n - 1]; if (!t || p.cash < t.cost || p.tools.length >= HAND) return; gain(p, -t.cost, 'shop', `買${t.name}`); p.tools.push(n - 1); say(`${p.name} 花 ${money(t.cost)} 買了${t.name}。`, p.id); shopEnd(p); }, // n＝卡片編號＋1
+  shop(p, n) { const t = TOOLS[n - 1]; if (!t || p.cash < t.cost || p.tools.length >= HAND) return; gain(p, -t.cost, 'shop', `買${t.name}`); p.tools.push(n - 1); say(`${p.name} 花 ${money(t.cost)} 買了${t.name}。`, p.id); if (TILES[p.pos].k === 'rest') shopEnd(p); else landOn(); }, // n＝卡片編號＋1；只是經過的話限買一張，不然怪獸卡滿天飛，飯店蓋不起來
   nobid(p) { S.auction.bids[p.id] = 0; S.auction.left.shift(); nextBid(); },
   ok() { useCard(); },
   // ── 房地產管理 ──
