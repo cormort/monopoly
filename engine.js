@@ -113,7 +113,7 @@ const GODS = {
 };
 const GOD_TURNS = 4;
 // 小夥伴的任務：路上隨時有一隻在等人，經過就接到一個任務，4 回合內完成有獎勵，沒完成不罰。一個人一次只接一個
-const PALS = [{ name: '小橘貓', gift: '1,500 元' }, { name: '小藥丸', gift: '一張道具卡' }, { name: '青蛙', gift: '免費加蓋一棟' }];
+const PALS = [{ name: '小橘貓', gift: '' }, { name: '小藥丸', gift: '一張道具卡' }, { name: '青蛙', gift: '免費加蓋一棟' }];
 const PAL_ROUNDS = 3, QUEST_TURNS = 4, QUEST_CASH = 1500; // 等 3 輪沒人經過就換地方
 // ok＝接到時來不來得及做到；near＝前方 20 格內有沒有這種格子
 const near = (p, f) => { for (let n = 1; n <= 20; n++) if (f((p.pos + n) % SIZE)) return true; return false; };
@@ -126,6 +126,7 @@ const QUESTS = {
   card: { t: () => '停在機會或命運', ok: p => near(p, t => !!CARDS[TILES[t].k]) },
   group: { t: q => `停在${GROUPS[q.g]}的任何一塊地`, ok: () => true },
 };
+const palGift = k => PALS[k].gift || money(QUEST_CASH * boost()); // 小橘貓給現金，衝刺時加倍
 const questText = q => QUESTS[q.q].t(q);
 let S = { phase: 'lobby' };
 let rand = Math.random;
@@ -154,11 +155,13 @@ const worth = i => S.ps[i].cash + S.ps[i].save - S.ps[i].loan + ownedBy(i).reduc
 const canRaise = i => S.ps[i].save + credit(S.ps[i]) + ownedBy(i).reduce((s, t) => s + resale(t) + S.own[t].lv * (TILES[t].cost || 0) / 2, 0);
 const canBuild = t => { const o = S.own[t], x = TILES[t]; return !!x.cost && o.lv < MAX_LV && !o.pawn; };
 // 第 11 輪起每 5 輪漲一次（+50%），不然錢一直變多，玩到剩一人會拖上百輪
-// 剛用掉的卡，畫面拿來放特效：k 0–5 是道具卡，6 免付過路費、7 免費交保、8 拍賣成交；t 哪一格、to 對誰（拍賣是成交價）；n 遞增，各家畫面用它分辨放過了沒
+// 剛用掉的卡，畫面拿來放特效：k 0–5 是道具卡，6 免付過路費、7 免費交保、8 拍賣成交、9 最後衝刺；t 哪一格、to 對誰（拍賣是成交價）；n 遞增，各家畫面用它分辨放過了沒
 const effect = (k, by, t, to = -1) => { S.fx = { n: (S.fx ? S.fx.n : 0) + 1, k, by, t, to }; };
 const inflation = () => 1 + 0.5 * Math.max(0, Math.floor((S.round - 6) / 5));
-// 踩到要付多少（含集滿、物價與上限，取到十位數）；車站不用蓋房子，所以不跟著物價漲
-function rentAt(t, lv, full, stops) { return TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) : cap(Math.round(TILES[t].price * RENT_X[lv] * (full ? SET_X : 1) * inflation() / 10) * 10); }
+// 有輪數上限的局，最後三輪衝刺：過路費（含車站）、起點獎金、任務獎金都加倍
+const SPRINT = 3, sprint = () => !!S.limit && S.round > S.limit - SPRINT, boost = () => sprint() ? 2 : 1;
+// 踩到要付多少（含集滿、物價、衝刺與上限，取到十位數）；車站不用蓋房子，所以不跟著物價漲
+function rentAt(t, lv, full, stops) { return TILES[t].k === 'stop' ? 500 * 2 ** (stops - 1) * boost() : cap(Math.round(TILES[t].price * RENT_X[lv] * (full ? SET_X : 1) * inflation() * boost() / 10) * 10); }
 const rentOf = t => S.own[t].pawn ? 0 : rentAt(t, S.own[t].lv, fullSet(t), ownedBy(S.own[t].by).filter(x => TILES[x].k === 'stop').length);
 
 // list: [{ name, human }]；limit: 幾輪後結算，0＝玩到只剩一人
@@ -171,12 +174,12 @@ function newGame(list, limit, map = MAP) {
 }
 
 function passGo(p) {
-  gain(p, GO_PAY, 'salary', '經過起點'); questHit(p, 'go');
+  gain(p, GO_PAY * boost(), 'salary', '經過起點'); questHit(p, 'go');
   const got = Math.min(SAVE_MAX, Math.round(p.save * SAVE_RATE)), due = Math.round(p.loan * LOAN_RATE);
   p.save += got;
   if (got) p.book.interest = (p.book.interest || 0) + got;
   if (p.cash >= due) { if (due) gain(p, -due, 'interest', '貸款利息'); } else { p.loan += due; p.book.interest = (p.book.interest || 0) - due; }
-  say(`${p.name} 經過起點，領 ${money(GO_PAY)}${got ? `，存款利息 ${money(got)}` : ''}${due ? `，貸款利息付 ${money(due)}` : ''}。`, p.id);
+  say(`${p.name} 經過起點，領 ${money(GO_PAY * boost())}${got ? `，存款利息 ${money(got)}` : ''}${due ? `，貸款利息付 ${money(due)}` : ''}。`, p.id);
 }
 function walk(p, n) {
   const d = Math.sign(n); let k = 0;
@@ -219,7 +222,7 @@ function meetPal(p) {
   const k = S.pal.k, all = Object.keys(QUESTS).filter(q => QUESTS[q].ok(p)), q = all[Math.floor(rand() * all.length)];
   const g = TILES[(p.pos + 5 + Math.floor(rand() * 10)) % SIZE].g || 'F'; S.pal = null;
   p.quest = { k, q, left: QUEST_TURNS }; if (q === 'group') p.quest.g = g;
-  errand(k, p.id, false); say(`${p.name} 接到${PALS[k].name}的任務：${QUEST_TURNS} 回合內${questText(p.quest)}，獎勵${PALS[k].gift}。`, p.id);
+  errand(k, p.id, false); say(`${p.name} 接到${PALS[k].name}的任務：${QUEST_TURNS} 回合內${questText(p.quest)}，獎勵：${palGift(k)}。`, p.id);
 }
 // 做了一件事，看看是不是任務要的；t＝停在哪一格
 function questHit(p, did, t) {
@@ -228,7 +231,7 @@ function questHit(p, did, t) {
   const lot = q.k === 2 && !hasGod(p, 'bad') ? ownedBy(p.id).sort((a, b) => landWorth(b) - landWorth(a)).find(canBuild) : null;
   if (lot != null) { S.own[lot].lv++; say(`${p.name} 的${TILES[lot].name}免費加蓋一棟。`, p.id); }
   else if (q.k === 1 && p.tools.length < HAND) getTool(p);
-  else { gain(p, QUEST_CASH, 'card', '任務獎金'); say(`${p.name} 領到任務獎金 ${money(QUEST_CASH)}。`, p.id); } // 沒地方蓋、卡片滿了也改領獎金
+  else { const n = QUEST_CASH * boost(); gain(p, n, 'card', '任務獎金'); say(`${p.name} 領到任務獎金 ${money(n)}。`, p.id); } // 沒地方蓋、卡片滿了也改領獎金
 }
 const hasGod = (p, k) => !!p.god && p.god.k === k;
 function toJail(p, why) {
@@ -380,6 +383,7 @@ function nextTurn() {
     if (S.turn === S.first) { spawnGod(); if (S.pal && --S.pal.left <= 0) S.pal = null; const was = inflation(); S.hist.push(S.ps.map(p => worth(p.id))); S.round++; if (inflation() > was && !(S.limit && S.round > S.limit)) say(`第 ${S.round} 輪，物價上漲！過路費變成原價的 ${inflation()} 倍，車站不漲。`); }
   } while (cur().out);
   if (S.limit && S.round > S.limit) { S.round = S.limit; return finish(`${S.limit} 輪結束，`); }
+  if (S.turn === S.first && S.round === S.limit - SPRINT + 1) { effect(9, S.turn, 0); say(`最後 ${SPRINT} 輪衝刺！過路費、起點獎金和任務獎金都加倍。`); }
   spawnPal();
   S.step = 'roll';
 }
@@ -571,7 +575,7 @@ function stepScore(p, n) {
   const t = (p.pos + n) % SIZE, x = TILES[t], o = S.own[t]; return questScore(p, n) + (!x.price ? 0 : !o ? (p.cash > x.price + 800 ? x.price / 1000 + (x.g && holds(p.id, t) === groupOf(t).length - 1 ? 9 : 0) : 0) : o.by === p.id ? (canBuild(t) && p.cash > x.cost + 1500 ? 2 : 0) : -rentOf(t) / 1000);
 }
 // 同上，再加上經過起點能領的錢
-const goScore = (p, n) => stepScore(p, n) + (p.pos + n >= SIZE ? GO_PAY / 1000 : 0);
+const goScore = (p, n) => stepScore(p, n) + (p.pos + n >= SIZE ? GO_PAY * boost() / 1000 : 0);
 const TWO = [1, 2, 3, 4, 5, 6].flatMap(a => [1, 2, 3, 4, 5, 6].map(b => a + b)); // 兩顆骰子的 36 種結果
 // 電腦挑骰子：比較三種骰子的平均落點，經過起點能領錢也算；差不多就用兩顆（同點可以再擲）
 function aiDie(p) {

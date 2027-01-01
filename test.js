@@ -187,6 +187,11 @@ E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (l
   E.act(0, 'shop', 2); assert.equal(p.cash, 3500); assert.equal(p.tools[1], 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 4); E.act(0, 'shop', 4); assert.equal(p.cash, 1500, '錢不夠不能買'); E.act(0, 'pass'); assert.equal(s.step, 'next'); assert.equal(s.auction, undefined, '離開商店不會開拍賣');
   p = shop(5000, [0, 0, 0]); E.act(0, 'shop', 1); assert.equal(p.tools.length, 5); assert.equal(s.step, 'next', '拿滿就離開'); shop(5000, [0, 0, 0, 0]); assert.equal(s.step, 'next'); shop(499); assert.equal(s.step, 'next');
   p = shop(1000); E.act(0, 'shop', 1); assert.equal(s.step, 'shop'); E.act(0, 'shop', 1); assert.equal(s.step, 'next'); assert.equal(p.cash, 0); }
+// 最後三輪衝刺：過路費、起點和任務獎金加倍，一次最多付的上限不變；剩一人的局沒有衝刺
+{ s = start(2); Object.assign(s, { limit: 10, round: 7 }); s.own[3] = { by: 1, lv: 0, pawn: false }; s.own[5] = { by: 1, lv: 0, pawn: false }; s.own[39] = { by: 1, lv: 4, pawn: false }; assert.deepEqual([3, 5].map(E.rentOf), [70, 500]);
+  E.rand = () => .5; s.turn = 1; s.step = 'next'; E.tick(); assert.deepEqual([s.round, s.fx.k], [8, 9]); assert.deepEqual([3, 5, 39].map(E.rentOf), [140, 1000, 8000]); const n = s.fx.n; s.turn = 1; s.step = 'next'; E.tick(); assert.deepEqual([s.round, s.fx.n], [9, n], '只宣布一次');
+  s.pal = null; s.turn = 0; s.step = 'roll'; Object.assign(s.ps[0], { pos: 39, quest: { k: 0, q: 'go', left: 4 } }); dice(1, 1); E.act(0, 'roll'); assert.equal(s.ps[0].cash, 15000 + 4000 + 3000);
+  s.limit = 0; assert.equal(E.rentOf(3), 70); dice(); }
 // 小夥伴的任務：經過就接到，一次一個；完成有獎勵，4 回合沒完成就取消，不罰錢
 { const quest = (q, k = 0, more = {}) => { s = start(); s.ps[0].quest = { k, q, left: 4, ...more }; return s.ps[0]; }; let p;
   s = start(); s.pal = { k: 1, t: 2, left: 3 }; dice(1, 2); E.act(0, 'roll'); p = s.ps[0]; assert(p.quest && p.quest.k === 1 && p.quest.left === 4); assert.equal(s.pal, null); assert.equal(s.errand.done, false);

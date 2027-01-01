@@ -359,7 +359,7 @@ function status() {
   if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : back];
   if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${!p.human && p.mood && MOODS[p.mood] ? n.replace('（電腦）', `（電腦・${MOODS[p.mood].name}）`) : n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
-  if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', p.quest ? `任務：${questText(p.quest)}，獎勵${PALS[p.quest.k].gift}。含這回合還有 ${+p.quest.left} 回合。` : S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲 1 顆', 1, 0, 1) + b('roll', '擲 2 顆', 1, 0, 2) + b('roll', '12 面骰', 1, 0, 12)];
+  if (S.step === 'roll') return [S.doubles ? '同點，再擲一次！' : '輪到你了', p.quest ? `任務：${questText(p.quest)}，獎勵：${palGift(p.quest.k)}。含這回合還有 ${+p.quest.left} 回合。` : S.ps[ME].tools.length && !S.used ? '擲骰前可以用道具卡，或管理地產和銀行。' : '擲骰前可以先管理地產和銀行。', b('roll', '擲 1 顆', 1, 0, 1) + b('roll', '擲 2 顆', 1, 0, 2) + b('roll', '12 面骰', 1, 0, 12)];
   if (S.step === 'buy') return [`要買${x.name}嗎？`, `地價 ${money(x.price)}，買完剩 ${money(p.cash - x.price)}。別人走到要付你 ${money(rentAt(p.pos, 0, false, ownedBy(ME).filter(t => TILES[t].k === 'stop').length + 1))}。`, b('buy', '買下', 1) + b('pass', '不買')];
   if (S.step === 'shop') return ['道具商店', `${news}你有 ${money(p.cash)}，道具卡 ${p.tools.length}／${HAND} 張。`, b('browse', '看看賣什麼', 1) + b('pass', '不買了')];
   if (S.step === 'build') { const o = S.own[p.pos]; return [`${x.name}要${o.lv === MAX_LV - 1 ? '蓋飯店' : '加蓋房子'}嗎？`, `費用 ${money(x.cost)}，過路費 ${money(rentOf(p.pos))} → ${money(rentAt(p.pos, o.lv + 1, fullSet(p.pos), 0))}。`, b('build', '蓋', 1) + b('pass', '先不要')]; }
@@ -385,6 +385,7 @@ const FX = [ // 名稱、顏色、圖案、說明、音效
   ['免付過路費卡', '#0d7f72', '<path d="M32 6 54 14v18q0 18-22 26Q10 50 10 32V14z" fill="#fff"/><path d="m21 32 8 8 15-17" stroke="currentColor" stroke-width="6" fill="none"/>', f => `${TILES[f.t].name}的過路費不用付`, [[587, .6], [880, .75, .25]]],
   ['免費交保卡', '#b8702f', '<circle cx="20" cy="32" r="12" fill="#fff"/><circle cx="20" cy="32" r="5"/><path d="M32 32h26M48 32v10M56 32v10" stroke="#fff" stroke-width="6"/>', () => '離開看守所', [[440, .6], [660, .7], [880, .8, .2]]],
   ['拍賣成交', '#c2410c', '<path d="m12 24 16-16 16 16-16 16z" fill="#fff"/><path d="m36 32 20 20" stroke="#fff" stroke-width="8"/><path d="M6 52h28" stroke="#fff" stroke-width="7"/>', f => `${money(f.to)}標到${TILES[f.t].name}`, [[330, .5, .08], [330, .7, .08], [784, .9, .25]]],
+  ['最後衝刺', '#d3261d', '<path d="M36 4 12 36h16l-4 24 28-34H35z" fill="#fff"/>', () => '過路費、起點獎金、任務獎金都加倍', [[523, .4], [659, .5], [784, .6], [1047, .7, .3]]],
 ];
 let fxId = null, fxN = 0, fxTimer, fxOn = load('fx', '1') === '1'; // 特效開關只管這台裝置
 const freshFx = () => !!S.fx && S.id === fxId && S.fx.n !== fxN;
@@ -394,7 +395,7 @@ function playFx() {
   if (!freshFx()) return;
   fxN = f.n; const d = FX[f.k]; if (!d || !S.ps[f.by] || speed !== 1 || !fxOn) return;
   el.style.setProperty('--k', d[1]);
-  el.innerHTML = `<div><svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">${d[2]}</svg><b>${d[0]}</b><p>${esc(S.ps[f.by].name)}<br>${esc(d[3](f))}</p></div>`;
+  el.innerHTML = `<div><svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">${d[2]}</svg><b>${d[0]}</b><p>${f.k === 9 ? `剩 ${SPRINT} 輪` : esc(S.ps[f.by].name)}<br>${esc(d[3](f))}</p></div>`;
   el.hidden = false; clearTimeout(fxTimer); fxTimer = setTimeout(() => { el.hidden = true; }, 2800);
   beep([880, 0, .06], [1320, .07, .1], ...d[4].map(([hz, at, len]) => [hz, at + .45, len])); View.fx(f); // 翻卡一聲，落到棋盤上再一聲
 }
@@ -488,8 +489,8 @@ const SHEETS = {
       <h3>淨資產走勢</h3>${chart()}</div>`;
   },
   deed(t) {
-    const x = TILES[t], o = S.own[t], pal = S.pal && S.pal.t === t ? `<p>${PALS[S.pal.k].name}在這裡等人，經過就接到任務，完成的獎勵是${PALS[S.pal.k].gift}。</p>` : '';
-    if (!x.price) return head(x.name) + pal + `<p>${{ go: `經過或停在這裡領 ${money(GO_PAY)}，同時結算存款和貸款利息。`, jail: '路過沒事。被關時要擲出同點、付保釋金或用交保卡才能離開。', rest: '停在這裡送一張道具卡，還可以花錢再挑幾張。', arrest: '停在這裡會被送進看守所。', tax: `停在這裡要繳 ${money(TAX)}。`, luck: '停在這裡抽一張機會卡。', fate: '停在這裡抽一張命運卡。' }[x.k]}</p></div>`;
+    const x = TILES[t], o = S.own[t], pal = S.pal && S.pal.t === t ? `<p>${PALS[S.pal.k].name}在這裡等人，經過就接到任務，完成的獎勵：${palGift(S.pal.k)}。</p>` : '';
+    if (!x.price) return head(x.name) + pal + `<p>${{ go: `經過或停在這裡領 ${money(GO_PAY * boost())}，同時結算存款和貸款利息。`, jail: '路過沒事。被關時要擲出同點、付保釋金或用交保卡才能離開。', rest: '停在這裡送一張道具卡，還可以花錢再挑幾張。', arrest: '停在這裡會被送進看守所。', tax: `停在這裡要繳 ${money(TAX)}。`, luck: '停在這裡抽一張機會卡。', fate: '停在這裡抽一張命運卡。' }[x.k]}</p></div>`;
     const full = !!o && !!x.g && fullSet(t), n = o ? ownedBy(o.by).filter(y => TILES[y].k === 'stop').length : 0;
     const rows = x.k === 'stop' ? [1, 2, 3].map(k => [`擁有 ${k} 個車站`, rentAt(t, 0, 0, k), o && n === k]) : LV_NAME.map((nm, lv) => [nm, rentAt(t, lv, full, 0), o && o.lv === lv]);
     return head(x.name, gcol(t)) + pal + (x.sight ? `<p>景點：${x.sight}</p>` : '') + `<p>${x.g ? `${GROUPS[x.g]}・` : ''}地價 ${money(x.price)}${x.cost ? `・蓋一棟 ${money(x.cost)}` : ''}</p><p>${o ? `地主：${esc(S.ps[o.by].name)}${full ? '（集滿同色，過路費多五成）' : ''}${o.pawn ? '（典當中，不收過路費）' : ''}` : '還沒有人買'}</p>
@@ -525,7 +526,7 @@ function renderGame() {
   const ek = S.errand ? `${S.id}/${S.errand.n}` : S.id; if (ek !== lastErrand && lastErrand && S.errand && S.errand.n) beep(...(S.errand.done ? [[784, .1], [988, .2], [1319, .3, .2]] : [[659, .1], [784, .2, .12]])); lastErrand = ek;
   const self = S.ps[ME]; $('b-auto').hidden = !self; $('b-auto').disabled = !self || self.out || S.phase !== 'play'; $('b-auto').setAttribute('aria-pressed', String(autoOn()));
   $('b-tool').textContent = `道具 ${S.ps[ME] ? S.ps[ME].tools.length : 0}`;
-  $('round').textContent = `第 ${Math.min(S.round, S.limit || Infinity)}${S.limit ? `／${S.limit}` : ''} 輪${inflation() > 1 ? `・過路費 ×${inflation()}` : ''}${NET.role && NET.code ? `・房間 ${NET.code}` : ''}`;
+  $('round').textContent = `第 ${Math.min(S.round, S.limit || Infinity)}${S.limit ? `／${S.limit}` : ''} 輪${sprint() ? `・衝刺 ×${inflation() * boost()}` : inflation() > 1 ? `・過路費 ×${inflation()}` : ''}${NET.role && NET.code ? `・房間 ${NET.code}` : ''}`;
   // 現金有變就出聲；差額和原因由規則那邊記在 p.last，顯示到下一次變動為止
   if (lastCash.id !== S.id) lastCash = Object.assign(S.ps.map(p => p.cash), { id: S.id });
   S.ps.forEach((p, i) => { const l = lastCash[i]; if (p.cash !== l) { lastCash[i] = p.cash; if (i === ME) beep(p.cash > l ? [988, 0] : [247, 0], p.cash > l ? [1319, .08, .14] : [196, .1, .16]); } });

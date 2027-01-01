@@ -299,7 +299,7 @@ function stepPets(dt) {
 }
 
 // ── 用卡片的特效 ──：路障從天而降、怪獸踩房子、金幣飛向每個人，其他是光柱和彩屑；特效只加在畫面上，播完就清掉
-const FX_COLOR = ['#ff8a1f', '#49b85a', '#3f86ff', '#ffc933', '#ff3b4e', '#a66bff', '#25d0b8', '#ffb35c', '#ff8a4c'], HIT = 1.3, FX_LEN = 2.8;
+const FX_COLOR = ['#ff8a1f', '#49b85a', '#3f86ff', '#ffc933', '#ff3b4e', '#a66bff', '#25d0b8', '#ffb35c', '#ff8a4c', '#ff4a3d'], HIT = 1.3, FX_LEN = 2.8;
 let fx = null;
 function endFx() { if (!fx) return; scene.remove(fx.g); fx.g.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); if (fx.k === 0 && blocks[fx.at]) blocks[fx.at].position.y = TOP; fx = null; }
 function monster(g) {
