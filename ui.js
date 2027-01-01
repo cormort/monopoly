@@ -1,5 +1,5 @@
 // 3D 場景（scene.js）會把自己的功能掛進來；它載不到時遊戲照樣能用按鈕玩
-const View = { sync() {}, fx() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, onHold() {}, ready() {}, fail() {} };
+const View = { sync() {}, fx() {}, camera() {}, busy: () => false, onTile() {}, onHop() {}, onHold() {}, onPet() {}, buddies() {}, ready() {}, fail() {} };
 const TEST = new URLSearchParams(location.search).has('test'); // 電腦測試版：全部由電腦玩、可加速，棋盤用 flat.js
 const PLAYER = ['#3d4150', '#b8702f', '#1f62d6', '#e3a012', '#12907f', '#7f45d6'];
 const PIECES = ['🐻 黑熊', '🧋 珍奶', '🐦 藍鵲', '🍍 鳳梨', '🛵 機車', '🏮 天燈', '🐱 招財貓', '🐼 熊貓', '🐕 柴犬', '🥟 小籠包', '🐧 企鵝', '🚀 火箭']; // 第 n 個對應模型 t{n}
@@ -335,7 +335,8 @@ function renderLobby() {
 // ── 遊戲介面 ──
 View.onTile = t => { if (S.phase !== 'lobby') openSheet('deed', t); };
 View.onHop = t => beep([420 + t * 13, 0, .05]);
-View.ready = () => { $('loading').hidden = true; View.sync(S, ME); };
+View.onPet = k => beep([[880, 0], [587, 0], [330, 0]][k], [[1175, .09, .14], [784, .09, .14], [440, .09, .14]][k]);
+View.ready = () => { $('loading').hidden = true; View.buddies(fxOn); View.sync(S, ME); };
 View.fail = () => { $('loading').textContent = '3D 棋盤載入失敗，重新整理試試；沒有棋盤也能用按鈕玩'; };
 $('acts').onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'again') start(); else if (a.dataset.a === 'manual') send('auto', 0); else if (a.dataset.a === 'pause') pause(); else if (a.dataset.a === 'nowait') { S.wait = false; changed(); } else if (a.dataset.a === 'lobby') backToLobby(); else if (a.dataset.a === 'raise') openSheet('land'); else if (a.dataset.a === 'bank') openSheet('bank'); else send(a.dataset.a, +a.dataset.n || undefined); };
 // 暫停：只有單機或房主能按；大家都不能操作，電腦也停下來，直到按「繼續」
@@ -529,7 +530,7 @@ let camMode = load('cam', ''), camNow = '', dragged = false; View.onHold = v => 
 const cam = () => NET.role === 'host' ? 'all' : camMode || (NET.role ? 'all' : 'follow');
 function syncCam() { if (camNow !== cam() + NET.role) { camNow = cam() + NET.role; View.camera(cam(), !NET.role); labels(); } }
 const labels = () => { $('fx-btn').textContent = `特效：${fxOn ? '開' : '關'}`; $('mute').textContent = `音效：${muted ? '關' : '開'}`; $('bgm').textContent = music && blocked ? '點這裡開音樂' : `音樂：${music ? '開' : '關'}`; $('cam').textContent = TEST ? `速度：${speed ? `${speed} 倍` : '最快'}` : NET.role === 'host' ? '看全圖' : dragged ? `回到${cam() === 'all' ? '全景' : '跟隨'}` : `鏡頭：${cam() === 'all' ? '全景' : '跟隨'}`; };
-$('fx-btn').onclick = () => { fxOn = !fxOn; save('fx', fxOn ? '1' : ''); if (!fxOn) $('fx').hidden = true; labels(); };
+$('fx-btn').onclick = () => { fxOn = !fxOn; save('fx', fxOn ? '1' : ''); View.buddies(fxOn); if (!fxOn) $('fx').hidden = true; labels(); };
 $('fold').onclick = () => { panelFold = !panelFold; render(); };
 $('mute').onclick = () => { muted = !muted; save('mute', muted ? '1' : ''); labels(); };
 // 全螢幕：舊版 iPad 只認 webkit 開頭的名稱；iPhone 的瀏覽器不支援，就不顯示按鈕

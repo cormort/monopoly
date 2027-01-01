@@ -163,7 +163,7 @@ function sync(S, ME) {
   if (!ready) return;
   wake();
   if (mapId !== MAP) build(MAP);
-  if (!state) { endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = arrow.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
+  if (!state) { seen = null; endFx(); tokens.forEach(t => board.remove(t.o)); tokens = []; marks.forEach(m => { m.g.clear(); m.key = ''; m.rim.visible = false; }); here.visible = arrow.visible = false; gameId = null; Object.values(blocks).forEach(o => board.remove(o)); blocks = {}; gods.forEach(g => { if (g.o) board.remove(g.o); g.o = g.k = null; }); return; }
   if (!gameId) resize(); // 上方按鈕出現後重新量畫面
   if (gameId !== S.id) { gameId = S.id; tokens.forEach(t => board.remove(t.o)); tokens = []; rollKey = `${S.id}/${S.rollN}`; hold(false); }
   while (tokens.length < S.ps.length) { const i = tokens.length, t = 't' + S.ps[i].piece, o = model(M[t] ? t : 't' + i, PLAYER[i]); board.add(o); tokens.push({ o, tall: new THREE.Box3().setFromObject(o).max.y, at: S.ps[i].pos, path: [], k: 0, wait: 0, from: null }); }
@@ -196,7 +196,7 @@ function sync(S, ME) {
   for (const t in blocks) if (!S.blocks[t]) { board.remove(blocks[t]); delete blocks[t]; }
   for (const t in S.blocks) if (!blocks[t]) { const p = spot(+t), o = blocks[t] = put(model('block'), p.x, TOP, p.z, .95, side(+t) % 2 ? Math.PI / 2 : 0); board.add(o); }
   gods.forEach((g, k) => { const on = k < 6 ? S.ps[k] && S.ps[k].god && !S.ps[k].out && S.ps[k].god.k : S.god && S.god.k; if (g.k === on) return; if (g.o) board.remove(g.o); g.k = on; g.o = on ? put(model('god', GOD_COLOR[on]), 0, TOP, 0, .6) : null; if (g.o) board.add(g.o); });
-  here.visible = S.phase === 'play';
+  here.visible = S.phase === 'play'; petWatch(S);
   const tk = `${S.id}/${S.turns}`; if (tk !== turnKey) { turnKey = tk; if (mode === 'follow' && S.turn === ME) hold(false); } // 別人的回合不打斷正在看地圖的人
 }
 
@@ -216,11 +216,74 @@ function resize() {
   ctl.maxDistance = fitD * 1.5; if (!held) snap = true;
 }
 let snap = true;
-const railAt = s => { // 圓角方形軌道上的位置
-  const a = 2.6, r = .8, L = 2 * (a - r), q = Math.PI / 2 * r, T = 4 * (L + q); s = (s % T + T) % T; const k = Math.floor(s / (L + q)), u = s - k * (L + q);
+const railAt = (s, a = 2.6) => { // 圓角方形軌道上的位置
+  const r = .8, L = 2 * (a - r), q = Math.PI / 2 * r, T = 4 * (L + q); s = (s % T + T) % T; const k = Math.floor(s / (L + q)), u = s - k * (L + q);
   let x, z, d; if (u < L) { x = a - r - u; z = a; d = 0; } else { const f = (u - L) / r; x = -(a - r) - Math.sin(f) * r; z = a - r + Math.cos(f) * r; d = f; }
   const c = Math.cos(k * Math.PI / 2), n = Math.sin(k * Math.PI / 2); return [x * c - z * n, x * n + z * c, -(d + k * Math.PI / 2) + Math.PI / 2];
 };
+
+// ── 小夥伴 ──：在鐵軌和景點之間的走道繞圈散步，只是陪玩，不影響規則；每台裝置各走各的
+// models/buddies.webp 是 3 列角色（貓、藥丸、青蛙）× 5 欄姿勢（走 A、走 B、跳、開心、打盹），都面向右邊
+const PET = [{ v: .5, hop: .2, nap: .3, words: ['喵～', '辛苦了', '♪', '♥'] }, { v: .62, hop: .35, nap: .1, words: ['加油！', '快到了', '♪', '♥'] }, { v: .55, hop: .5, nap: .15, words: ['呱♪', '跳跳！', '♥'] }];
+const PATH = 3.08, LAP = 4 * (2 * (PATH - .8) + Math.PI / 2 * .8), any = a => a[Math.floor(Math.random() * a.length)];
+const gapTo = (a, b) => ((b - a) % LAP + LAP * 1.5) % LAP - LAP / 2; // 沿走道從 a 到 b 最短要走多少，負的是反方向
+let pets = [], petsOn = true, seen = null;
+function makePets(img) {
+  pets = PET.map((kind, k) => {
+    const map = img.clone(), cv = document.createElement('canvas'), o = new THREE.Group(); cv.width = 256; cv.height = 96; map.repeat.set(.2, 1 / 3);
+    const sprite = (map, w, h, y, top) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: !top })); m.scale.set(w, h, 1); m.center.y = 0; m.position.y = y; if (top) m.renderOrder = 7; o.add(m); return m; };
+    const body = sprite(map, .9, .9, .14), note = new THREE.CanvasTexture(cv); note.colorSpace = THREE.SRGBColorSpace;
+    const shade = flat(new THREE.CircleGeometry(.24, 20), '#0d2f33', .138, { transparent: true, opacity: .22, depthWrite: false }); shade.position.z = -.1; shade.receiveShadow = false; o.add(shade);
+    const bubble = sprite(note, 1, .375, 1.05, true); bubble.visible = false; scene.add(o);
+    return { ...kind, k, o, body, shade, bubble, cv, s: LAP * (k + .5) / 3, dir: k % 2 ? 1 : -1, act: 'walk', t: 1 + k, len: 1, say: 0, met: 0, goal: null, word: '' };
+  });
+}
+function petSay(p, text, sec = 1.6) {
+  if (p.act !== 'cheer' && p.o.position.z < -2.4) return; // 走在後排時不閒聊，泡泡才不會蓋住地名
+  const g = p.cv.getContext('2d'); g.clearRect(0, 0, 256, 96); g.font = '46px Huninn, "PingFang TC", "Microsoft JhengHei", sans-serif'; const w = Math.min(248, g.measureText(text).width + 48);
+  g.fillStyle = '#fff'; g.strokeStyle = '#0d2f33'; g.lineWidth = 5; g.beginPath(); g.roundRect(128 - w / 2, 8, w, 76, 38); g.fill(); g.stroke();
+  g.fillStyle = '#0d2f33'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 48); p.bubble.material.map.needsUpdate = true; p.say = sec;
+}
+const petDo = (p, act, t) => { p.act = act; p.t = p.len = t; };
+function petCheer(p, text) { p.goal = null; petDo(p, 'cheer', 2.4); petSay(p, text, 2.4); }
+// 最近的那隻跑到這一格旁邊道賀
+function petRun(i, text) {
+  const q = spot(i); let to = 0, best = 99; for (let s = 0; s < LAP; s += .2) { const [x, z] = railAt(s, PATH), d = Math.hypot(x - q.x, z - q.z); if (d < best) { best = d; to = s; } }
+  const p = pets.slice().sort((a, b) => Math.abs(gapTo(a.s, to)) - Math.abs(gapTo(b.s, to)))[0]; p.goal = to; p.word = text; petDo(p, 'run', 9);
+}
+// 比對前後兩次狀態，看剛剛發生了什麼值得反應的事；剛開局或中途加入只記下來
+function petWatch(S) {
+  const was = seen, now = seen = { id: S.id, roll: S.rollN, end: S.phase === 'end', out: S.ps.filter(p => p.out).length, lv: TILES.map((_, i) => S.own[i] ? S.own[i].lv : -1) };
+  if (!was || was.id !== now.id || !pets.length || !petsOn) return;
+  if (now.end && !was.end) return pets.forEach(p => petCheer(p, any(['恭喜！', '好玩！', '♥'])));
+  if (now.out > was.out) pets.forEach(p => petCheer(p, '辛苦了'));
+  const i = now.lv.findIndex((v, i) => v > was.lv[i]); if (i >= 0) return petRun(i, now.lv[i] === 4 ? '飯店耶！' : now.lv[i] ? '蓋好了！' : '恭喜！');
+  if (now.roll !== was.roll) { const idle = pets.filter(p => p.act !== 'run' && p.act !== 'cheer'); if (idle.length) { const p = any(idle); petDo(p, 'hop', .6); petSay(p, '加油！'); } }
+}
+function stepPets(dt) {
+  pets.forEach(p => {
+    p.t -= dt; p.say -= dt; p.met -= dt; let hop = 0, pose = 0, go = 0;
+    if (p.act === 'run') { const d = gapTo(p.s, p.goal); p.dir = Math.sign(d) || 1; go = Math.min(Math.abs(d), 5 * dt); if (Math.abs(d) < .05) petCheer(p, p.word); }
+    else if (p.t <= 0) { // 接下來做什麼：大多在走，偶爾跳一下、打招呼、打盹
+      const r = Math.random();
+      if (p.act !== 'walk') petDo(p, 'walk', 2 + Math.random() * 3); else if (r < p.hop) petDo(p, 'hop', .6); else if (r < p.hop + .2) { petDo(p, 'wave', 1.8); petSay(p, any(p.words)); } else if (r < p.hop + .2 + p.nap) { petDo(p, 'nap', 4); petSay(p, 'z z z', 3.5); } else { petDo(p, 'walk', 3); if (r > .85) p.dir *= -1; }
+    }
+    if (p.act === 'walk' || p.act === 'hop') go = p.v * dt;
+    if (p.act === 'hop') { const f = 1 - p.t / p.len; hop = Math.max(0, 4 * f * (1 - f)) * .4; }
+    if (p.act === 'cheer') hop = Math.abs(Math.sin(p.t * 7)) * .22;
+    if (p.act === 'run' || p.act === 'cheer') wake();
+    p.s = (p.s + p.dir * go + LAP) % LAP;
+    pose = { hop: 2, cheer: hop > .12 ? 2 : 3, wave: 3, nap: 4 }[p.act] ?? Math.floor(time * (p.act === 'run' ? 10 : 4)) % 2;
+    const [x, z] = railAt(p.s, PATH), [nx, nz] = railAt(p.s + p.dir * .1, PATH), side = tmp.set(nx - x, 0, nz - z).dot(rightward.setFromMatrixColumn(cam.matrixWorld, 0)); // 往畫面左邊走就把圖翻過來
+    if (Math.abs(side) > .03) p.left = side < 0;
+    p.body.material.map.repeat.x = p.left ? -.2 : .2; p.body.material.map.offset.set((pose + (p.left ? 1 : 0)) / 5, (2 - p.k) / 3);
+    p.o.position.set(x, 0, z); p.body.position.y = .14 + hop; p.shade.scale.setScalar(1 - hop); p.bubble.visible = p.say > 0; p.bubble.position.y = 1.02 + hop; const big = mode === 'all' ? 1.5 : 1; p.bubble.scale.set(big, big * .375, 1);
+  });
+  pets.forEach((a, i) => pets.slice(i + 1).forEach(b => { // 遇到了打聲招呼，各自回頭走
+    if (a.met > 0 || b.met > 0 || [a, b].some(p => p.act === 'run' || p.act === 'cheer') || Math.abs(gapTo(a.s, b.s)) > .9) return;
+    const d = Math.sign(gapTo(a.s, b.s)) || 1; a.dir = -d; b.dir = d; for (const p of [a, b]) { p.met = 6; petDo(p, 'hop', .6); petSay(p, any(['♥', '嗨！', '♪'])); }
+  }));
+}
 
 // ── 用卡片的特效 ──：路障從天而降、怪獸踩房子、金幣飛向每個人，其他是光柱和彩屑；特效只加在畫面上，播完就清掉
 const FX_COLOR = ['#ff8a1f', '#49b85a', '#3f86ff', '#ffc933', '#ff3b4e', '#a66bff', '#25d0b8', '#ffb35c'], HIT = 1.3, FX_LEN = 2.8;
@@ -265,7 +328,7 @@ function stepFx(dt) {
 }
 
 const PLAZA = V(0, 0, .85); // 擲骰子的地方
-const tmp = V(0, 0, 0), qa = new THREE.Quaternion(), clock = new THREE.Clock();
+const tmp = V(0, 0, 0), rightward = V(0, 0, 0), qa = new THREE.Quaternion(), clock = new THREE.Clock();
 let time = 0, drawn = 0, moved = 0; // 上次重畫、上次有動靜的時間
 const wake = () => { moved = performance.now(); };
 ctl.addEventListener('change', wake); // 鏡頭移動、拖曳、縮放
@@ -296,6 +359,7 @@ function frame(now = performance.now()) {
     if (f >= 1) { live().forEach((d, k) => d.quaternion.copy(roll.q[k])); roll = null; }
   }
   if (fx) stepFx(dt);
+  if (petsOn) stepPets(dt);
   let focus = null;
   if (state) {
     tokens.forEach((t, i) => {
@@ -335,6 +399,7 @@ canvas.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
   hold(before); // 只是點一下，不算拖過
   const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam);
+  const pal = petsOn && ray.intersectObjects(pets.map(p => p.body))[0]; if (pal) { const p = pets.find(p => p.body === pal.object); petCheer(p, any(p.words)); return View.onPet(p.k); }
   const hit = ray.intersectObjects(tiles)[0]; if (hit) View.onTile(hit.object.userData.i);
 });
 ctl.addEventListener('start', () => { if (state) hold(true); });
@@ -342,12 +407,14 @@ new ResizeObserver(resize).observe(canvas);
 
 Object.assign(View, {
   sync, fx: startFx,
+  buddies(on) { petsOn = on; pets.forEach(p => { p.o.visible = on; }); },
   camera(m, alone) { mode = m; solo = alone; hold(false); },
   landmarks: () => MAPS[MAP].tiles.filter(x => x.mark && !M[x.mark]).map(x => x.mark), // 測試用：缺模型的景點
   screen(i) { const p = spot(i).setY(TOP).project(cam), r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }, // 測試用
+  pets: () => pets.map(p => { const v = p.body.getWorldPosition(V(0, 0, 0)); v.y += .4; v.project(cam); const r = canvas.getBoundingClientRect(); return { act: p.act, say: p.say > 0, on: p.o.visible, x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }), // 測試用
   busy: () => !!roll || !!fx || tokens.some(t => t.path.length),
 });
 const names = Object.values(MAPS).flatMap(m => m.tiles.map(t => t.name)).join('') + '0123456789,';
-Promise.all([new GLTFLoader().loadAsync('models/board.glb'), new GLTFLoader().loadAsync('models/tokens.glb').catch(() => null), Promise.race([document.fonts.load('40px Huninn', names), new Promise(r => setTimeout(r, 4000))]).catch(() => {})])
-  .then(([g, more]) => { [...g.scene.children, ...(more ? more.scene.children : [])].forEach(o => { M[o.name] = o; o.position.set(0, 0, 0); }); ready = true; resize(); View.ready(); frame(); })
+Promise.all([new GLTFLoader().loadAsync('models/board.glb'), new GLTFLoader().loadAsync('models/tokens.glb').catch(() => null), Promise.race([document.fonts.load('40px Huninn', names), new Promise(r => setTimeout(r, 4000))]).catch(() => {}), still ? null : new THREE.TextureLoader().loadAsync('models/buddies.webp').catch(() => null)])
+  .then(([g, more, , img]) => { if (img) { img.colorSpace = THREE.SRGBColorSpace; makePets(img); } [...g.scene.children, ...(more ? more.scene.children : [])].forEach(o => { M[o.name] = o; o.position.set(0, 0, 0); }); ready = true; resize(); View.ready(); frame(); })
   .catch(e => { console.error(e); View.fail(); });

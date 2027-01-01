@@ -1,5 +1,5 @@
 // 環遊大富翁 Service Worker：讓單機模式可以離線遊玩
-const CACHE_PREFIX = 'monopoly-', CACHE = CACHE_PREFIX + 'v20';
+const CACHE_PREFIX = 'monopoly-', CACHE = CACHE_PREFIX + 'v21';
 const CORE = [
   './index.html',
   './engine.js',
@@ -8,6 +8,7 @@ const CORE = [
   './flat.js',
   './models/board.glb',
   './models/tokens.glb',
+  './models/buddies.webp',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
