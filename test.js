@@ -24,7 +24,7 @@ s.own[1] = { by: 0, lv: 0 }; s.own[4] = { by: 0, lv: 0 }; assert.equal(E.rentOf(
 // 經過起點領錢；停在自己的地可以蓋
 s = start(); s.ps[0].pos = 39; s.own[3] = { by: 0, lv: 0 }; dice(1, 3); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 17000); assert.equal(s.step, 'build'); E.act(0, 'build'); assert.equal(s.own[3].lv, 1);
 // 同點再擲；三次同點進看守所
-s = start(); dice(2, 2); E.act(0, 'roll'); run(); E.act(0, 'pass'); run(); assert.equal(s.turn, 0); assert(s.doubles === 1);
+s = start(); dice(2, 2); E.act(0, 'roll'); run(); E.act(0, 'pass'); E.act(1, 'nobid'); E.act(2, 'nobid'); run(); assert.equal(s.turn, 0); assert(s.doubles === 1);
 s.doubles = 2; dice(1, 1); E.act(0, 'roll'); assert.equal(s.ps[0].jail, 1); assert.equal(s.ps[0].pos, 10); run(); assert.equal(s.turn, 1);
 // 看守所：擲同點出來但不再擲；第三次失敗強制付錢
 s.turn = 0; s.step = 'roll'; dice(3, 3); E.act(0, 'roll'); assert.equal(s.ps[0].jail, 0); assert(!s.again);
@@ -70,7 +70,7 @@ s = start(); assert(!E.act(0, 'save', '100')); assert(!E.act(0, 'save', 1.5)); a
 s = start(); s.god = { k: 'rich', t: 2 }; s.own[3] = { by: 1, lv: 4 }; dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 15000 + 1000 - 700); assert(!s.god);
 s.turn = 0; s.step = 'next'; s.ps[0].god.left = 1; E.tick(); assert.equal(s.ps[0].god, null);
 s = start(); s.god = { k: 'poor', t: 2 }; s.own[3] = { by: 1, lv: 4 }; dice(1, 2); E.act(0, 'roll'); run(); assert.equal(s.ps[0].cash, 15000 - 600 - 2800);
-s = start(); s.god = { k: 'bad', t: 2 }; s.ps[0].tools = [1]; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'next'); assert.equal(s.ps[0].tools.length, 0);
+s = start(); s.god = { k: 'bad', t: 2 }; s.ps[0].tools = [1]; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'bid', '衰神纏著買不了，改成拍賣'); assert.equal(s.ps[0].tools.length, 0);
 s = start(); s.god = { k: 'luck', t: 2 }; s.own[3] = { by: 0, lv: 0 }; dice(1, 2); E.act(0, 'roll'); E.tick(); E.act(0, 'build'); assert.equal(s.own[3].lv, 2); assert.equal(s.ps[0].cash, 14650); assert.equal(s.ps[0].tools.length, 1);
 // 衰神也不能靠卡片免費加蓋
 { const houseCard = E.CARDS.luck.findIndex(c => c.house); s = start(); s.own[3] = { by: 0, lv: 0, pawn: false }; s.ps[0].god = { k: 'bad', left: 4 }; s.step = 'card'; s.card = { deck: 'luck', i: houseCard }; E.act(0, 'ok'); assert.equal(s.own[3].lv, 0); s = start(); s.own[3] = { by: 0, lv: 0, pawn: false }; s.step = 'card'; s.card = { deck: 'luck', i: houseCard }; E.act(0, 'ok'); assert.equal(s.own[3].lv, 1); }
@@ -163,6 +163,15 @@ s = start(3); s.ps.forEach((_, i) => E.act(i, 'auto', 1)); for (let k = 0; s.pha
 s = start(); dice(1, 2); E.act(0, 'roll'); run(); E.act(0, 'buy'); assert.deepEqual([s.ps[0].last.d, s.ps[0].last.why], [-700, ['買' + E.TILES[3].name]]);
 run(); dice(2, 1); E.act(1, 'roll'); run(); for (const [i, d] of [[1, -70], [0, 70]]) assert.deepEqual([s.ps[i].last.d, s.ps[i].last.why], [d, [E.TILES[3].name + '過路費']]);
 E.rand = Math.random; for (const m of Object.keys(E.MAPS)) { E.useMap(m); for (let g = 0; g < 8; g++) { s = start(4, false); for (let k = 0; s.phase === 'play' && k < 60000; k++) { const was = s.ps.map(p => p.cash); E.tick(); s.ps.forEach((p, i) => { if (p.out) return; const l = p.last && p.last.k === s.mv ? p.last : { d: 0, why: [] }; assert.equal(p.cash - was[i], l.d, JSON.stringify(l)); assert(l.why.every(w => typeof w === 'string' && w && w.length <= 12 && !/undefined/.test(w)), JSON.stringify(l)); }); } } }
+// 拍賣：不買的地其他人各暗中出一次價，最高的買走；同價時下一個輪到的人優先
+{ const auction = n => { s = start(n); dice(1, 2); E.act(0, 'roll'); run(); E.act(0, 'pass'); assert.equal(s.step, 'bid'); return s; };
+  auction(4); assert(!E.act(0, 'bid', 5), '不買的人不能出價'); assert(!E.act(2, 'bid', 5), '還沒輪到'); for (const k of [null, 0, 6, -1]) { E.act(1, 'bid', k); assert.equal(s.auction.left[0], 1); }
+  E.act(1, 'bid', 2); E.act(2, 'bid', 4); E.act(3, 'bid', 4); assert.equal(s.step, 'next'); assert.equal(s.own[3].by, 2); assert.deepEqual(s.ps.map(p => p.cash), [15000, 15000, 14230, 15000]); assert.equal(s.auction, null); run(); assert.equal(s.turn, 1, '拍賣完照原本順序');
+  auction(3); E.act(1, 'nobid'); E.act(2, 'nobid'); assert(!s.own[3]); assert.equal(s.step, 'next');
+  s = start(3); s.ps[1].cash = 340; s.ps[2].god = { k: 'bad', left: 4 }; dice(1, 2); E.act(0, 'roll'); run(); E.act(0, 'pass'); assert.equal(s.step, 'next', '沒有人能出價就直接過');
+  s = start(3); s.ps[0].cash = 100; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'bid', '錢不夠買也拍賣'); E.act(1, 'bid', 5); E.act(2, 'nobid'); assert.equal(s.ps[1].cash, 14020);
+  s = start(3); s.ps[0].god = { k: 'bad', left: 4 }; s.ps[1].quest = { k: 0, q: 'buy', left: 4 }; dice(1, 2); E.act(0, 'roll'); E.tick(); assert.equal(s.step, 'bid'); E.act(1, 'bid', 1); E.act(2, 'nobid'); assert.equal(s.ps[1].quest, null); assert.equal(s.ps[1].cash, 15000 - 350 + 1500);
+  auction(3); s.ps[1].human = false; assert(E.needsTick(), '出價時斷線由電腦接手'); E.tick(); assert.equal(s.auction.left[0], 2); E.tick(true); assert.equal(s.step, 'next'); dice(); }
 // 小夥伴的任務：經過就接到，一次一個；完成有獎勵，4 回合沒完成就取消，不罰錢
 { const quest = (q, k = 0, more = {}) => { s = start(); s.ps[0].quest = { k, q, left: 4, ...more }; return s.ps[0]; }; let p;
   s = start(); s.pal = { k: 1, t: 2, left: 3 }; dice(1, 2); E.act(0, 'roll'); p = s.ps[0]; assert(p.quest && p.quest.k === 1 && p.quest.left === 4); assert.equal(s.pal, null); assert.equal(s.errand.done, false);

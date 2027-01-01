@@ -132,7 +132,7 @@ let rand = Math.random;
 const money = n => `${(Number(n) || 0).toLocaleString('en-US')} 元`;
 const alive = () => S.ps.filter(p => !p.out);
 const cur = () => S.ps[S.turn];
-const actor = () => (S.step === 'offer' ? S.ps[S.offer.to] : cur()); // 現在該誰決定；有人出價收購時是地主
+const actor = () => (S.step === 'offer' ? S.ps[S.offer.to] : S.step === 'bid' ? S.ps[S.auction.left[0]] : cur()); // 現在該誰決定；有人出價收購時是地主，拍賣時是輪到出價的人
 // 現金只能從這裡進出，順便記帳
 const gain = (p, n, cat, why) => { note(p, n, why); p.book[cat] = (p.book[cat] || 0) + n; };
 // 現金增減，連同原因留給畫面顯示；同一步裡的多筆合在一起（S.mv＝第幾步）
@@ -153,7 +153,7 @@ const worth = i => S.ps[i].cash + S.ps[i].save - S.ps[i].loan + ownedBy(i).reduc
 const canRaise = i => S.ps[i].save + credit(S.ps[i]) + ownedBy(i).reduce((s, t) => s + resale(t) + S.own[t].lv * (TILES[t].cost || 0) / 2, 0);
 const canBuild = t => { const o = S.own[t], x = TILES[t]; return !!x.cost && o.lv < MAX_LV && !o.pawn; };
 // 第 11 輪起每 5 輪漲一次（+50%），不然錢一直變多，玩到剩一人會拖上百輪
-// 剛用掉的卡，畫面拿來放特效：k 0–5 是道具卡，6 免付過路費、7 免費交保；t 哪一格、to 對誰；n 遞增，各家畫面用它分辨放過了沒
+// 剛用掉的卡，畫面拿來放特效：k 0–5 是道具卡，6 免付過路費、7 免費交保、8 拍賣成交；t 哪一格、to 對誰（拍賣是成交價）；n 遞增，各家畫面用它分辨放過了沒
 const effect = (k, by, t, to = -1) => { S.fx = { n: (S.fx ? S.fx.n : 0) + 1, k, by, t, to }; };
 const inflation = () => 1 + 0.5 * Math.max(0, Math.floor((S.round - 6) / 5));
 // 踩到要付多少（含集滿、物價與上限，取到十位數）；車站不用蓋房子，所以不跟著物價漲
@@ -278,10 +278,10 @@ function raiseOnce(p, need) {
 function landOn() {
   const p = cur(), t = p.pos, x = TILES[t], o = S.own[t];
   S.step = 'next'; questHit(p, x.g ? 'group' : CARDS[x.k] ? 'card' : x.k, t);
-  if (x.price && hasGod(p, 'bad') && (!o || (o.by === p.id && canBuild(t)))) say(`${p.name} 被衰神纏著，${o ? '蓋不了房子' : '買不了地'}。`, p.id);
+  if (x.price && hasGod(p, 'bad') && (!o || (o.by === p.id && canBuild(t)))) say(`${p.name} 被衰神纏著，${o ? '蓋不了房子' : '買不了地'}。`, p.id), o || startAuction();
   else if (x.price && !o) {
     if (p.cash >= x.price) S.step = 'buy';
-    else say(`${p.name} 到了${x.name}，錢不夠買。`, p.id);
+    else { say(`${p.name} 到了${x.name}，錢不夠買。`, p.id); startAuction(); }
   } else if (x.price && o.by === p.id) {
     if (canBuild(t) && p.cash >= x.cost) S.step = 'build';
   } else if (x.price && o.pawn) say(`${p.name} 走到 ${S.ps[o.by].name} 的${x.name}，典當中，不用付過路費。`, p.id);
@@ -296,6 +296,25 @@ function landOn() {
     S.step = 'card';
     say(`${p.name} 抽到${x.name}：${cardText(x.k, S.card.i)}`, p.id);
   }
+}
+// 拍賣：有人不買或買不了的地，其他人各暗中出一次價，最高的買走；同價時下一個輪到的人優先。電腦的價錢開標時才算，不用等
+const BIDS = [.5, .7, .9, 1.1, 1.4]; // 地價的幾倍
+const bidPay = (t, k) => Math.round(TILES[t].price * BIDS[k - 1] / 10) * 10; // k＝第幾種價錢，從 1 開始
+const bidders = () => S.ps.map((_, i) => S.ps[(S.turn + 1 + i) % S.ps.length]).filter(o => o.id !== S.turn && !o.out && !hasGod(o, 'bad') && o.cash >= bidPay(S.auction.t, 1)); // 照輪到的順序
+function startAuction() {
+  S.auction = { t: cur().pos, left: [], bids: {} };
+  S.auction.left = bidders().filter(o => o.human && !o.auto).map(o => o.id);
+  nextBid();
+}
+function nextBid() {
+  if (S.auction.left.length) { S.step = 'bid'; return; }
+  const { t, bids } = S.auction, all = bidders().map(o => ({ o, k: bids[o.id] ?? aiBid(o, t) })).filter(b => b.k), top = all.slice().sort((a, b) => b.k - a.k)[0];
+  S.auction = null; S.step = 'next';
+  if (!top) return say(`${TILES[t].name}拍賣沒有人出價，還是空地。`);
+  const p = top.o, n = bidPay(t, top.k);
+  say(`拍賣${TILES[t].name}：${all.map(b => `${b.o.name} 出 ${money(bidPay(t, b.k))}`).join('、')}。`);
+  gain(p, -n, 'estate', `標到${TILES[t].name}`); S.own[t] = { by: p.id, lv: 0, pawn: false }; effect(8, p.id, t, n);
+  say(`${p.name} 用 ${money(n)} 標到${TILES[t].name}${fullSet(t) ? `，集滿${GROUPS[TILES[t].g]}，過路費多五成` : ''}。`, p.id); questHit(p, 'buy');
 }
 function useCard() {
   const p = cur(), c = CARDS[S.card.deck][S.card.i], others = alive().filter(o => o !== p), mine = ownedBy(p.id).sort((a, b) => landWorth(b) - landWorth(a)), tag = cardText(S.card.deck, S.card.i).split(/[，。：]/)[0]; // 例如「發票中獎」
@@ -409,7 +428,9 @@ const ACTS = {
     say(`${p.name} 花 ${money(x.price)} 買下${x.name}${fullSet(p.pos) ? `，集滿${GROUPS[x.g]}，過路費多五成` : ''}。`, p.id);
   },
   build(p) { addHouse(p, p.pos); S.step = 'next'; },
-  pass(p) { S.step = 'next'; },
+  pass() { if (S.step === 'buy') startAuction(); else S.step = 'next'; },
+  bid(p, k) { if (!BIDS[k - 1] || p.cash < bidPay(S.auction.t, k)) return; S.auction.bids[p.id] = k; S.auction.left.shift(); nextBid(); },
+  nobid(p) { S.auction.bids[p.id] = 0; S.auction.left.shift(); nextBid(); },
   ok() { useCard(); },
   // ── 房地產管理 ──
   up(p, t) { if (!isMine(p, t) || S.built || hasGod(p, 'bad') || !fullSet(t) || !canBuild(t) || p.cash < TILES[t].cost) return; S.built = true; addHouse(p, t); },
@@ -445,8 +466,8 @@ function addHouse(p, t) {
   questHit(p, 'build');
 }
 const RAISE = ['take', 'borrow', 'down', 'pawn', 'drop'];
-const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'] };
-const INT_ARGS = new Set(['use', 'offer', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
+const ALLOWED = { roll: ['roll', 'bail', 'free', 'save', 'repay', 'up', 'redeem', 'offer', 'use', ...RAISE], buy: ['buy', 'pass'], build: ['build', 'pass'], card: ['ok'], debt: RAISE, offer: ['yes', 'no'], bid: ['bid', 'nobid'] };
+const INT_ARGS = new Set(['use', 'offer', 'bid', 'up', 'down', 'pawn', 'redeem', 'drop', 'save', 'take', 'borrow', 'repay']);
 // 唯一的操作入口：不是輪到的人、不是這一步能做的事，一律不理
 function act(seat, a, t) {
   if (a === 'auto') { // 交給電腦代玩（t＝1 開、0 關）：不用等輪到自己
@@ -539,8 +560,17 @@ function aiTool(p) {
   }
   return false;
 }
+// 拍賣出價：能集滿的肯出最高，擋別人集滿的其次，沒關係的地撿便宜；回傳 BIDS 的第幾種，0＝不出價
+function aiBid(p, t) {
+  if (slip(p, .5)) return 0;
+  const x = TILES[t], n = x.g ? groupOf(t).length - 1 : 0, mine = x.g ? holds(p.id, t) : 0, block = iq(p) === 2 && n && alive().some(o => o !== p && holds(o.id, t) === n);
+  const most = (n && mine === n ? 1.6 : block ? 1.2 : mine ? 1.05 : .8) * (mood(p).deal ? 1.15 : 1) * (.8 + rand() * .4), keep = reserve(p, mine ? 400 : 1200);
+  let k = BIDS.length; while (k && (BIDS[k - 1] > most || p.cash - bidPay(t, k) < keep)) k--;
+  return k;
+}
 function aiMove() {
   const p = actor(), x = TILES[p.pos];
+  if (S.step === 'bid') { const k = aiBid(p, S.auction.t); return act(p.id, k ? 'bid' : 'nobid', k); }
   if (S.step === 'offer') {
     const { t, from, price } = S.offer, x2 = price / landWorth(t), poor = p.cash + p.save < 1500;
     // 賣了會讓對方集滿的，要出到兩倍才考慮；自己快集滿的不賣

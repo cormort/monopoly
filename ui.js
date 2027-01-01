@@ -194,8 +194,8 @@ const takenBy = (seat, v, pieces = lobbyPieces(), names = lobbyNames()) => piece
 function netSync() {
   if (NET.role !== 'host') return;
   L.names = lobbyNames(); L.pieces = lobbyPieces();
-  // 裝置代號與重連數字是回到座位的憑據、牌堆順序是還沒公開的事，都不能傳給別人
-  const pub = S.ps ? { ...S, deck: null, ps: S.ps.map(({ uid, pin, ...p }) => p) } : S;
+  // 裝置代號與重連數字是回到座位的憑據、牌堆順序和拍賣出價是還沒公開的事，都不能傳給別人
+  const pub = S.ps ? { ...S, deck: null, auction: S.auction && { ...S.auction, bids: null }, ps: S.ps.map(({ uid, pin, ...p }) => p) } : S;
   NET.conns.forEach((seat, c) => c.open && c.send({ k: 'state', seat, pin: S.ps && S.ps[seat] ? S.ps[seat].pin || '' : '', S: pub, L }));
 }
 // 手機鎖屏或換網路會斷線：畫面回到前景就自動連回原位，試 3 次
@@ -354,6 +354,7 @@ function status() {
   if (S.phase === 'end') return [`${esc(S.ps[S.rank[0]].name)} 獲勝！`, S.rank.map((i, k) => `${k + 1}. ${esc(S.ps[i].name)} ${S.ps[i].out ? '破產' : money(worth(i))}`).join('<br>'), NET.role === 'client' ? '' : b('again', '再玩一局', 1) + b('lobby', '回大廳改設定')];
   const last = S.log.filter(l => l.by === S.turn).slice(-1)[0], news = last ? esc(last.text) : '', back = bot ? b('manual', '換我自己玩') : '';
   if (S.step === 'offer') { const o = S.offer, q = `${esc(S.ps[o.from].name)}出價 ${money(o.price)}，想買${TILES[o.t].name}`; return mine ? ['有人想買你的地', `${q}。這塊地現在值 ${money(landWorth(o.t))}，過路費 ${money(rentOf(o.t))}。`, b('yes', '賣', 1) + b('no', '不賣')] : ['等地主決定', `${q}。`, back]; }
+  if (S.step === 'bid') { const t = S.auction.t, y = TILES[t], all = y.g ? groupOf(t).length : 0; return mine ? [`拍賣${y.name}`, `地價 ${money(y.price)}，你有 ${money(S.ps[ME].cash)}。${all ? `${GROUPS[y.g]}你有 ${holds(ME, t)}／${all} 塊。` : ''}每人暗中出一次價，最高的買走。`, BIDS.map((_, i) => b('bid', money(bidPay(t, i + 1)), 1, S.ps[ME].cash < bidPay(t, i + 1), i + 1)).join('') + b('nobid', '不出價')] : [`拍賣${y.name}`, `等 ${esc(actor().name)} 出價。大家的價錢最後一起公開。`, back]; }
   if (S.step === 'card') return [S.card.deck === 'luck' ? '抽到機會' : '抽到命運', cardText(S.card.deck, S.card.i), mine ? b('ok', '知道了', 1) : back];
   if (!mine) return [bot && S.turn === ME ? '輪到你（電腦代玩中）' : `輪到${!p.human && p.mood && MOODS[p.mood] ? n.replace('（電腦）', `（電腦・${MOODS[p.mood].name}）`) : n}`, S.step === 'debt' ? `錢不夠付 ${money(S.debt.amt)}，正在籌錢` : news, back];
   if (S.step === 'roll' && p.jail) return ['你在看守所', `擲出同點就能出來，第 ${+p.jail} 次機會。第三次沒擲中要付 ${money(BAIL)}。`, b('roll', '擲骰子', 1) + b('bail', `付 ${money(BAIL)} 出來`, 0, p.cash < BAIL) + (p.free ? b('free', '用免費交保卡') : '')];
@@ -381,6 +382,7 @@ const FX = [ // 名稱、顏色、圖案、說明、音效
   ['遙控骰子', '#7f45d6', '<rect x="14" y="20" width="36" height="36" rx="8" fill="#fff"/><circle cx="24" cy="30" r="4"/><circle cx="40" cy="46" r="4"/><circle cx="32" cy="38" r="4"/><path d="M32 20V6M22 10q10-8 20 0" stroke="#fff" stroke-width="4" fill="none"/>', f => `走到${TILES[f.t].name}`, [[660, .6], [880, .7], [1320, .8, .16]]],
   ['免付過路費卡', '#0d7f72', '<path d="M32 6 54 14v18q0 18-22 26Q10 50 10 32V14z" fill="#fff"/><path d="m21 32 8 8 15-17" stroke="currentColor" stroke-width="6" fill="none"/>', f => `${TILES[f.t].name}的過路費不用付`, [[587, .6], [880, .75, .25]]],
   ['免費交保卡', '#b8702f', '<circle cx="20" cy="32" r="12" fill="#fff"/><circle cx="20" cy="32" r="5"/><path d="M32 32h26M48 32v10M56 32v10" stroke="#fff" stroke-width="6"/>', () => '離開看守所', [[440, .6], [660, .7], [880, .8, .2]]],
+  ['拍賣成交', '#c2410c', '<path d="m12 24 16-16 16 16-16 16z" fill="#fff"/><path d="m36 32 20 20" stroke="#fff" stroke-width="8"/><path d="M6 52h28" stroke="#fff" stroke-width="7"/>', f => `${money(f.to)}標到${TILES[f.t].name}`, [[330, .5, .08], [330, .7, .08], [784, .9, .25]]],
 ];
 let fxId = null, fxN = 0, fxTimer, fxOn = load('fx', '1') === '1'; // 特效開關只管這台裝置
 const freshFx = () => !!S.fx && S.id === fxId && S.fx.n !== fxN;
@@ -497,7 +499,7 @@ function renderGame() {
   const rk = `${S.id}/${S.rollN}`; if (rk !== lastRoll) { if (S.rollN) beep([200, .1, .04], [260, .35, .04], [220, .6, .04], [180, .8, .05]); lastRoll = rk; }
   const [title, sub, acts] = status();
   $('title').innerHTML = title; $('sub').innerHTML = sub; if (acts !== lastActs) $('acts').innerHTML = lastActs = acts;
-  const tk = `${S.id}/${S.turns}/${S.step === 'offer'}`; if (tk !== lastTurn) { lastTurn = tk; lastCash = lastCash.id === S.id ? lastCash : []; if (S.phase === 'play' && actor().id === ME && !autoOn()) { beep([659, 0], [880, .1, .15]); if (sheet) renderSheet(); } }
+  const tk = `${S.id}/${S.turns}/${actor().id}`; if (tk !== lastTurn) { lastTurn = tk; lastCash = lastCash.id === S.id ? lastCash : []; if (S.phase === 'play' && actor().id === ME && !autoOn()) { beep([659, 0], [880, .1, .15]); if (sheet) renderSheet(); } }
   const c = $('card'), ck = S.step === 'card' ? `${S.id}/${S.turns}/${S.log.length}/${S.card.i}` : ''; c.hidden = !ck;
   if (ck && ck !== lastCard) { c.style.setProperty('--k', S.card.deck === 'luck' ? '#e8382f' : '#6d35c4'); c.children[0].textContent = S.card.deck === 'luck' ? '機會' : '命運'; c.children[1].textContent = cardText(S.card.deck, S.card.i); c.children[2].textContent = S.card.deck === 'luck' ? '?' : '!'; beep([523, 0], [784, .09, .16]); }
   lastCard = ck;
